@@ -1,0 +1,44 @@
+/* Uses actual Ember/controller assets with a loopback-only synthetic PBX. */
+async () => {
+    const locationInfo=new URL(location.href);
+    if(!['localhost','127.0.0.1'].includes(locationInfo.hostname) || locationInfo.pathname!=='/artifacts/ui/endpoint-preview.html' || !Array.isArray(window.fixtureActionLog) || !Array.isArray(window.endpointFixtureRecords) || !window.var_init || var_init.CSRF_TOKEN!=='synthetic-fixture-only')throw new Error('Endpoint regression is restricted to its local synthetic fixture.');
+    const checks=[];const assert=(condition,label)=>{if(!condition)throw new Error(label);checks.push(label);};
+    const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+    const until=async condition=>{for(let count=0;count<80&&!condition();count++)await pause(50);};
+    await until(()=>window.debug_root&&debug_root.extensions.objectAt(0)&&document.querySelector('.ExtensionStyle .mytel-endpoint-address'));
+    const model=debug_root.extensions.objectAt(0),card=document.querySelector('.ExtensionStyle[data-idattr="PJSIP/201"]');card.style.transition='none';
+    assert(model.get('ip')==='192.0.2.10' && card.querySelector('.mytel-endpoint-address').textContent.includes('192.0.2.10'),'Initial Contact URI address is rendered by the actual Ember/controller stack');
+    card.click();await until(()=>document.querySelector('#mytel-extension-inspector').open);
+    const dialog=document.querySelector('#mytel-extension-inspector');
+    const fact=label=>{const term=[...dialog.querySelectorAll('dt')].find(element=>element.textContent===label);return term&&term.nextElementSibling.textContent;};
+    assert(fact('Endpoint address')==='192.0.2.10','Inspector starts from the actual endpoint model');
+    const record=endpointFixtureRecords[0];record.ip='192.0.2.20';record.contact_ips=['192.0.2.20'];record.contacts[0].address='192.0.2.20';endpointFixtureRefresh();
+    await until(()=>fact('Endpoint address')==='192.0.2.20');
+    assert(debug_root.extensions.objectAt(0)===model && model.get('registered')===true,'IP-only re-registration retains the same registered Ember model');
+    assert(card===document.querySelector('.ExtensionStyle[data-idattr="PJSIP/201"]') && card.querySelector('.mytel-endpoint-address').textContent.includes('192.0.2.20'),'IP-only changes update the existing card without rebuilding it');
+    assert(fact('Endpoint address')==='192.0.2.20' && !dialog.textContent.includes('192.0.2.10'),'Open inspector replaces the old address while registration stays true');
+    record.registration_known=false;endpointFixtureRefresh();await until(()=>fact('Registration')==='Unknown');
+    assert(fact('Registration')==='Unknown' && card.querySelector('.mytel-extension-state').textContent==='Unknown','A certainty-only change updates registration labels in both card and open inspector');
+    assert(document.querySelector('[data-metric=offline]').textContent==='0' && document.querySelector('[data-metric=online]').textContent==='0','Unknown registration is not counted as offline or online');
+    record.registration_known=true;endpointFixtureRefresh();await until(()=>fact('Registration')==='Registered');
+    record.ip=null;record.ip_source=null;record.selected_contact_id=null;record.contact_count=2;record.contact_ips=['192.0.2.20','2001:db8::20'];record.contacts[0].status='NonQualified';record.contacts[0].reachable=null;record.contacts.push({id:'contact-two',address:'2001:db8::20',port:5070,transport:'TCP',address_source:'contact-uri',via_address:null,via_port:null,status:'Reachable',reachable:true,expires_at:null,permanent:true,roundtrip_ms:2.5});endpointFixtureRefresh();
+    await until(()=>dialog.querySelectorAll('.mytel-contact').length===2);
+    assert(model.get('registered')===true && model.get('ip')===null && model.get('selected_contact_id')===null,'Multiple contact addresses do not invent a primary or active IP');
+    assert(card.querySelector('.mytel-endpoint-address').textContent==='2 contacts · 192.0.2.20, 2001:db8::20','Compact card explicitly lists multiple contacts');
+    const endpoint=dialog.querySelector('.mytel-endpoint-details');endpoint.open=true;
+    assert(endpoint.textContent.includes('[2001:db8::20]:5070') && endpoint.textContent.includes('192.0.2.20:5060'),'Inspector lists individual IPv4 and IPv6 contact addresses and ports');
+    assert(endpoint.textContent.includes('Advertised Via') && endpoint.textContent.includes('198.51.100.10:42000') && !card.querySelector('.mytel-endpoint-address').textContent.includes('198.51.100.10'),'Advertised Via stays separate from the Contact URI host');
+    assert(endpoint.textContent.includes('Not monitored') && card.getAttribute('data-registration')==='online','Unmonitored qualification does not turn an observed dynamic binding offline');
+    assert(record.changetype==='create' && record.contacts.length===2 && record.contacts[0].address==='192.0.2.20','Actual reconciliation does not mutate the raw server record into derived UI changes');
+    dialog.querySelector('[data-action=close-inspector]').click();await pause(80);
+    const search=document.querySelector('#mytel-search');search.value='2001:db8::20';search.dispatchEvent(new Event('input',{bubbles:true}));assert(!card.hidden,'Directory search finds a current contact address');search.value='192.0.2.10';search.dispatchEvent(new Event('input',{bubbles:true}));assert(card.hidden,'Removed addresses no longer match directory search');search.value='';search.dispatchEvent(new Event('input',{bubbles:true}));
+    card.click();await pause(80);delete record.ip;record.ip_source=null;record.registered=false;record.registration_known=true;record.contacts=[];record.contact_ips=[];record.contact_count=0;record.selected_contact_id=null;record.reachability=null;record.transport=null;endpointFixtureRefresh();
+    await until(()=>card.querySelector('.mytel-endpoint-address').textContent==='No active contact');
+    assert(model.get('ip')===null && model.get('contacts').length===0 && model.get('registered')===false,'Contact disappearance clears the old IP and contact metadata even when the field is omitted');
+    assert(card.querySelector('.mytel-endpoint-address').textContent==='No active contact' && card.querySelector('.mytel-extension-state').textContent==='Offline','Card shows an observed offline endpoint without retaining its former address');
+    assert(fact('Endpoint address')==='Not reported' && !dialog.textContent.includes('192.0.2.20') && !dialog.textContent.includes('2001:db8::20'),'Open inspector also clears disappeared contact addresses');
+    assert(Number(document.querySelector('[data-change-count]').textContent)>=3 && document.querySelector('[data-change-list]').textContent.includes('Address changed'),'Connection changes records actual address/registration observations from full snapshots');
+    assert(fixtureActionLog.length===0,'Endpoint checks send no PBX mutation requests');
+    dialog.querySelector('[data-action=close-inspector]').click();assert(document.documentElement.scrollWidth<=innerWidth,'Actual Ember endpoint view has no horizontal page overflow');
+    return {passed:checks.length,checks,viewport:[innerWidth,innerHeight]};
+}

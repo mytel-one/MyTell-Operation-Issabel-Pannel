@@ -41,6 +41,7 @@ jobs:
           php tests/snapshot_startup.php control_panel
           php tests/snapshot_startup.php control_panel_en
           for variant in control_panel control_panel_en; do
+            php tests/backend_contacts.php "$variant"
             php tests/backend_operator.php "$variant"
             php tests/queue_member_regressions.php "$variant"
             php tests/queue_membership_regressions.php "$variant"

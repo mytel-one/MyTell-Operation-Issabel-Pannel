@@ -40,6 +40,7 @@ class AGI_AsteriskManager2 {
 }
 $arrConf = array('dsn_conn_database' => 'unused');
 require_once $module . '/libs/mytelRequestSecurity.php';
+require_once $module . '/libs/mytelEndpointContacts.php';
 loadClassWithoutDependencies($module . '/libs/paloControlPanelUtils.class.php');
 $utils = new paloControlPanelUtils();
 check($utils->callExtension('100', '101') === FALSE && !count(AGI_AsteriskManager2::$originates), 'missing AstDB dial channel never originates a call');

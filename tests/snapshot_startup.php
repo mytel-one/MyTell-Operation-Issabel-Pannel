@@ -88,6 +88,17 @@ class AGI_AsteriskManager2 {
         $this->enqueue('EndpointListComplete', array(), $action);
         return array('Response' => 'Success');
     }
+    function PJSIPShowContacts($action) {
+        $this->calls[] = 'PJSIPShowContacts';
+        if ($this->events) throw new RuntimeException('Optional contacts requested before core enumeration completed');
+        if (self::$mode === 'contacts-unsupported') return array('Response'=>'Error', 'Message'=>'Invalid/unknown command');
+        if (self::$mode === 'contacts-ack-timeout') { $this->socket = null; return false; }
+        for ($i = 0; $i < paloDB::$deviceCount; $i++) $this->enqueue('ContactList', array(
+            'ObjectName'=>(1000+$i).';@synthetic-'.$i, 'Endpoint'=>(string)(1000+$i),
+            'Uri'=>'sip:'.(1000+$i).'@192.0.2.10:5060', 'Status'=>'NonQualified', 'ExpirationTime'=>'2200000000'), $action);
+        if (self::$mode !== 'contacts-incomplete') $this->enqueue('ContactListComplete', array(), $action);
+        return array('Response'=>'Success');
+    }
     function Status($channel, $action) {
         $this->calls[] = 'Status';
         if (self::$mode !== 'empty') {
@@ -133,6 +144,7 @@ loadSnapshotClass($module . '/libs/paloInterfaceSSE.class.php');
 // New versions use this pure response normalizer; older versions do not.
 if (is_file($module . '/libs/mytelLiveSnapshot.php')) require_once $module . '/libs/mytelLiveSnapshot.php';
 require_once $module . '/libs/mytelCallActionService.php';
+require_once $module . '/libs/mytelEndpointContacts.php';
 loadSnapshotClass($module . '/libs/paloControlPanelStatus.class.php');
 function collectSnapshot($mode, $deadline = null) {
     AGI_AsteriskManager2::$mode = $mode;
@@ -158,6 +170,8 @@ assertSnapshot(count($phones) === 100, 'all 100 configured extensions are includ
 assertSnapshot(count(AGI_AsteriskManager2::$last->calls['mailboxes']) === 100, 'mailbox request covers every extension once');
 assertSnapshot($phones['PJSIP/1000']['current_area'] === 'Area1', 'saved panel assignment is included');
 assertSnapshot($phones['PJSIP/1000']['registered'] === true, 'busy extension remains registered in a complete snapshot');
+assertSnapshot(count(array_filter(AGI_AsteriskManager2::$last->calls,function($call){return $call==='PJSIPShowContacts';}))===1, 'one shared contact detail query serves all 100 configured phones');
+assertSnapshot($phones['PJSIP/1000']['contact_details_known']===true && $phones['PJSIP/1000']['registration_known']===true, 'complete shared contact details reach the actual phone snapshot');
 assertSnapshot($phones['PJSIP/1000']['NewMessages'] === 2, 'mailbox counts survive complete snapshot collection');
 assertSnapshot(count($phones['PJSIP/1000']['active']) === 2, 'multiple concurrent channels on one extension survive collection');
 assertSnapshot($phones['PJSIP/1000']['active'][0]['ChannelStateDesc'] === 'Up' && $phones['PJSIP/1000']['active'][1]['ChannelStateDesc'] === 'Ringing', 'answered and ringing channel states remain distinct');
@@ -185,5 +199,25 @@ foreach (array('disconnect', 'mailbox-failure', 'login-failure') as $mode) {
     $failed = collectSnapshot($mode);
     assertSnapshot(isset($failed['error']) && count($failed['pbxchanges']) === 0, $mode . ' reports failure instead of publishing an empty successful view');
 }
+foreach (array('contacts-unsupported','contacts-ack-timeout','contacts-incomplete') as $mode) {
+    $started=microtime(true);
+    $partial=collectSnapshot($mode);
+    $partialPhones=snapshotObjects($partial,'phones','channel');
+    assertSnapshot(!isset($partial['error']) && count($partialPhones)===99, $mode.' preserves complete healthy core data');
+    assertSnapshot($partialPhones['PJSIP/1000']['ip']==='192.0.2.10' && $partialPhones['PJSIP/1000']['contact_details_known']===false && $partialPhones['PJSIP/1000']['contacts'][0]['status']==='Unknown', $mode.' uses only this snapshot basic contact data with unknown details');
+    assertSnapshot(microtime(true)-$started<1.5, $mode.' bounds the entire optional contact operation');
+}
+AGI_AsteriskManager2::$mode='populated';
+$legacy=new paloControlPanelStatus(false);
+try { $legacySnapshot=$legacy->snapshot(); } finally { $legacy->shutdown(); }
+assertSnapshot(!isset($legacySnapshot['error']) && !in_array('PJSIPShowContacts',AGI_AsteriskManager2::$last->calls,true), 'legacy SSE initialization keeps its stream and skips optional contact details');
+$noDeadline=new paloControlPanelStatus(true);
+$deadlineProperty=new ReflectionProperty('paloControlPanelStatus','_snapshotDeadline');$deadlineProperty->setAccessible(true);$deadlineProperty->setValue($noDeadline,null);
+try { $unbounded=$noDeadline->snapshot(); } finally { $noDeadline->shutdown(); }
+assertSnapshot(!isset($unbounded['error']), 'an absent outer startup deadline never becomes an expired zero deadline');
+paloDB::$deviceCount=0;
+$noPjsip=collectSnapshot('populated');
+assertSnapshot(!in_array('PJSIPShowContacts',AGI_AsteriskManager2::$last->calls,true), 'no contact detail query runs without configured PJSIP endpoints');
+
 echo "$variant: $checks checks; $failures failures\n";
 exit($failures ? 1 : 0);

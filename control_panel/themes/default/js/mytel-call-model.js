@@ -161,7 +161,7 @@
     }
     function destinationOptions(phones,query,exclude,favorites){
         var normalize=global.MyTelUI?global.MyTelUI.normalize:function(value){return String(value).toLowerCase().trim();};var search=normalize(query || '');favorites=favorites || [];
-        return phones.filter(function(phone){return String(get(phone,'extension',''))!==String(exclude || '') && normalize(get(phone,'extension','')+' '+get(phone,'description','')).indexOf(search)!==-1;}).map(function(phone){return {extension:String(get(phone,'extension','')),name:String(get(phone,'description','')),registered:[true,1,'1'].indexOf(get(phone,'registered',false))!==-1,favorite:favorites.indexOf(String(get(phone,'extension','')))!==-1};}).sort(function(a,b){return Number(b.favorite)-Number(a.favorite) || a.extension.localeCompare(b.extension,undefined,{numeric:true});});
+        return phones.filter(function(phone){return String(get(phone,'extension',''))!==String(exclude || '') && normalize(get(phone,'extension','')+' '+get(phone,'description','')).indexOf(search)!==-1;}).map(function(phone){return {extension:String(get(phone,'extension','')),name:String(get(phone,'description','')),registered:[true,1,'1'].indexOf(get(phone,'registered',false))!==-1,registration:global.MyTelUI?global.MyTelUI.registrationState(phone):get(phone,'registration_known',null)===false?'unknown':get(phone,'registered',false)?'online':'offline',favorite:favorites.indexOf(String(get(phone,'extension','')))!==-1};}).sort(function(a,b){return Number(b.favorite)-Number(a.favorite) || a.extension.localeCompare(b.extension,undefined,{numeric:true});});
     }
     function queueMemberships(queues,phone) {
         var extension=String(get(phone,'extension',''));

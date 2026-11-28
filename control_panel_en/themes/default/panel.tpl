@@ -1,6 +1,6 @@
 <div id="controlPanelApplication" dir="ltr" data-language="en">
-<link rel="stylesheet" href="modules/{$module_name}/themes/default/css/mytel.css?v=2.1.0">
-<link rel="stylesheet" href="modules/{$module_name}/themes/default/css/mytel-queue-controls.css?v=2.1.0">
+<link rel="stylesheet" href="modules/{$module_name}/themes/default/css/mytel.css?v=2.2.0">
+<link rel="stylesheet" href="modules/{$module_name}/themes/default/css/mytel-queue-controls.css?v=2.2.0">
 <script type="text/x-handlebars" data-template-name="desktop">
 {literal}
 <div class="mytel-workspace containerAll">
@@ -23,10 +23,10 @@
   <p class="mytel-access-summary" data-access-summary></p>
   <div class="mytel-banner" data-banner role="status" hidden><span data-banner-text></span><button type="button" data-action="retry">Retry connection</button></div>
   <section class="mytel-metrics" aria-label="PBX status overview">
-    <div class="mytel-metric"><span class="mytel-metric-icon mytel-green" aria-hidden="true">↗</span><div><span class="mytel-metric-label">Online extensions</span><strong data-metric="online">—</strong></div><span class="mytel-metric-caption">Available</span></div>
-    <div class="mytel-metric"><span class="mytel-metric-icon mytel-blue" aria-hidden="true">◉</span><div><span class="mytel-metric-label">Extensions in call</span><strong data-metric="busy">—</strong></div><span class="mytel-metric-caption">Active conversation</span></div>
-    <div class="mytel-metric"><span class="mytel-metric-icon mytel-amber" aria-hidden="true">◷</span><div><span class="mytel-metric-label">Calls waiting</span><strong data-metric="waiting">—</strong></div><span class="mytel-metric-caption">Waiting for an agent</span></div>
-    <div class="mytel-metric"><span class="mytel-metric-icon mytel-red" aria-hidden="true">↙</span><div><span class="mytel-metric-label">Offline extensions</span><strong data-metric="offline">—</strong></div><span class="mytel-metric-caption">Unregistered</span></div>
+    <button type="button" class="mytel-metric" data-attention="online" title="View online extensions"><span class="mytel-metric-icon mytel-green" aria-hidden="true">↗</span><div><span class="mytel-metric-label">Online extensions</span><strong data-metric="online">—</strong></div><span class="mytel-metric-caption">View registered extensions</span></button>
+    <button type="button" class="mytel-metric" data-attention="ringing" title="View ringing calls"><span class="mytel-metric-icon mytel-blue" aria-hidden="true">☎</span><div><span class="mytel-metric-label">Ringing calls</span><strong data-attention-count="ringing">—</strong></div><span class="mytel-metric-caption">Needs an answer</span></button>
+    <button type="button" class="mytel-metric" data-attention="waiting" title="View queue callers"><span class="mytel-metric-icon mytel-amber" aria-hidden="true">◷</span><div><span class="mytel-metric-label">Calls waiting</span><strong data-metric="waiting">—</strong></div><span class="mytel-metric-caption" data-longest-wait>Waiting for live data</span></button>
+    <button type="button" class="mytel-metric" data-attention="offline" title="View offline extensions"><span class="mytel-metric-icon mytel-red" aria-hidden="true">↙</span><div><span class="mytel-metric-label">Offline extensions</span><strong data-metric="offline">—</strong></div><span class="mytel-metric-caption">Unregistered</span></button>
   </section>
   <section class="mytel-live-calls mytel-surface" aria-labelledby="mytel-live-title">
     <div class="mytel-section-heading"><div><h2 id="mytel-live-title" tabindex="-1">Live calls <span class="mytel-call-count" data-live-count>—</span></h2><p>Live conversations and ringing calls across your PBX</p></div><span class="mytel-data-status" data-freshness>Waiting for data</span></div>
@@ -38,9 +38,10 @@
   <div class="mytel-workspace-grid">
     <section class="mytel-directory mytel-surface" aria-labelledby="mytel-directory-title">
       <div class="mytel-section-heading"><div><h2 id="mytel-directory-title">Extensions</h2><p><span data-total>—</span> extensions in your PBX</p></div><span class="mytel-data-status" data-freshness>Waiting for data</span></div>
-      <div class="mytel-directory-toolbar"><label class="mytel-search"><span aria-hidden="true">⌕</span><span class="mytel-visually-hidden">Search name or extension</span><input type="search" id="mytel-search" autocomplete="off" placeholder="Search name or extension…"></label><button type="button" class="mytel-secondary-button" data-action="groups" aria-pressed="false">Groups</button></div>
+      <div class="mytel-directory-toolbar"><label class="mytel-search"><span aria-hidden="true">⌕</span><span class="mytel-visually-hidden">Search name, extension or address</span><input type="search" id="mytel-search" autocomplete="off" placeholder="Search name, extension or address…"></label><button type="button" class="mytel-secondary-button" data-action="groups" aria-pressed="false">Groups</button></div>
       <div class="mytel-directory-views"><div class="mytel-view-tabs" role="group" aria-label="Directory quickview"><button type="button" data-directory-view="all" aria-pressed="true">All extensions</button><button type="button" data-directory-view="favorites" aria-pressed="false">★ Favorites <span data-favorites-count>—</span></button></div><label for="mytel-team"><span class="mytel-visually-hidden">Team</span><select id="mytel-team"><option value="all">All teams</option></select></label><div class="mytel-display-switch" role="group" aria-label="Directory layout"><button type="button" data-directory-display="cards" aria-pressed="true" title="Card view">▦<span class="mytel-visually-hidden">Cards</span></button><button type="button" data-directory-display="list" aria-pressed="false" title="Compact list">☷<span class="mytel-visually-hidden">List</span></button></div></div>
-      <div class="mytel-filters" role="group" aria-label="Filter extensions by status"><button type="button" data-filter="all" aria-pressed="true">All <span data-filter-count="all">—</span></button><button type="button" data-filter="online" aria-pressed="false">Online <span data-filter-count="online">—</span></button><button type="button" data-filter="busy" aria-pressed="false">In call <span data-filter-count="busy">—</span></button><button type="button" data-filter="offline" aria-pressed="false">Offline <span data-filter-count="offline">—</span></button></div>
+      <details class="mytel-connection-changes" data-connection-changes><summary>Connection changes <span data-change-count>0</span></summary><p data-changes-note>Changes observed while this workspace is open.</p><ul data-change-list></ul></details>
+      <div class="mytel-filters" role="group" aria-label="Filter extensions by status"><button type="button" data-filter="all" aria-pressed="true">All <span data-filter-count="all">—</span></button><button type="button" data-filter="online" aria-pressed="false">Online <span data-filter-count="online">—</span></button><button type="button" data-filter="busy" aria-pressed="false">In call <span data-filter-count="busy">—</span></button><button type="button" data-filter="offline" aria-pressed="false">Offline <span data-filter-count="offline">—</span></button><button type="button" data-filter="unknown" aria-pressed="false" hidden>Unknown <span data-filter-count="unknown">—</span></button></div>
       <div class="mytel-directory-feedback" data-directory-feedback role="status">Loading extensions…</div>
       <div class="mytel-directory-panels">
       {{#view App.BaseSortableView}}
@@ -80,7 +81,7 @@
       <div class="mytel-directory-bottom"><span><span class="mytel-legend-dot available"></span> Ready <span class="mytel-legend-dot busy"></span> In call <span class="mytel-legend-dot ringing"></span> Ringing <span class="mytel-legend-dot offline"></span> Offline</span><span data-results></span></div>
     </section>
     <aside class="mytel-side-column" aria-label="Queues and PBX resources">
-      <section class="mytel-surface mytel-queues"><div class="mytel-section-heading"><div><h2>Call queues <span class="mytel-call-count" data-queue-count>—</span></h2><p>Queue activity and agent availability</p></div><span class="mytel-data-status" data-freshness>Waiting for data</span></div>
+      <section class="mytel-surface mytel-queues"><div class="mytel-section-heading"><div><h2 id="mytel-queues-title" tabindex="-1">Call queues <span class="mytel-call-count" data-queue-count>—</span></h2><p>Queue activity and agent availability</p></div><span class="mytel-data-status" data-freshness>Waiting for data</span></div>
         {{#view App.BaseSortableView}}{{#view App.PBXPanelView controllerBinding="queues" class="mytel-resource-panel"}}{{#if finishedloading}}{{#each}}{{view App.QueueView class="QueueView-large"}}{{else}}<p class="mytel-empty">No queues to display.</p>{{/each}}{{else}}<p class="mytel-empty">Loading queues…</p>{{/if}}{{/view}}{{/view}}
       </section>
       <section class="mytel-surface mytel-agents" aria-labelledby="mytel-agents-title"><div class="mytel-section-heading"><div><h2 id="mytel-agents-title">Live agents <span class="mytel-call-count" data-agent-count>—</span></h2><p>Queue membership, availability and pause state</p></div><span class="mytel-data-status" data-freshness>Waiting for data</span></div><div data-agent-workspace><p class="mytel-empty">Waiting for agent data…</p></div></section>
@@ -106,7 +107,8 @@
 <div class="mytel-extension-body" {{bindAttr data-extension="extension" data-description="description" data-status="trunkstate"}}>
   <div class="mytel-extension-top"><span class="mytel-extension-number" dir="ltr">{{extension}}</span><span class="mytel-extension-state">{{#if registered}}Online{{else}}Offline{{/if}}</span></div>
   <div class="mytel-extension-name">{{description}}</div>
-  <div class="mytel-extension-activity">{{#each active}}<span class="monitor" {{bindAttr title="Channel"}}><span dir="ltr">{{remoteExten}}</span><time dir="ltr">{{formatSince}}</time></span>{{else}}<span class="mytel-idle-label">{{#if registered}}Available{{else}}Unregistered{{/if}}</span>{{/each}}</div>
+  <div class="mytel-endpoint-address" dir="ltr">Address not reported</div>
+  <div class="mytel-extension-activity">{{#each active}}<span class="monitor" {{bindAttr title="Channel"}}><span dir="ltr">{{remoteExten}}</span><time dir="ltr">{{formatSince}}</time></span>{{else}}<span class="mytel-idle-label">No active call</span>{{/each}}</div>
   <div class="mytel-extension-tools"><button type="button" class="mytel-favorite-button" data-action="favorite" aria-pressed="false" aria-label="Add extension to favorites">☆</button><span class="phone-icon" title="Drag the phone icon onto a destination to place a call">{{view App.DraggablePhoneIconView iconBinding="view.extensionIcon"}}</span>{{#if unreadMail}}<span class="mytel-mail" title="New voicemail">✉ {{NewMessages}}</span>{{/if}}<a class="pbxtooltip mytel-info" href="#" aria-label="Extension details"><span aria-hidden="true">i</span><div>{{channel}}<br>{{description}}{{#if registered}}<br><span dir="ltr">{{ip}}</span>{{/if}}</div></a></div>
 </div>
 {/literal}
@@ -130,7 +132,8 @@
 <script type="text/x-handlebars" data-template-name="editable-title">{literal}{{#if editing}}{{view Ember.TextField valueBinding="description"}}<button type="button" {{action "save" bubbles=false}}>Save</button>{{else}}<span>{{description}}</span><span class="mytel-group-count">{{length}}</span><button type="button" class="paneledittitle" {{action "edit" bubbles=false}}>Rename</button>{{/if}}{/literal}</script>
 </div>
 <script type="text/javascript">var arrLang_main = {$ARRLANG_MAIN}; var var_init = {$VAR_INIT};</script>
-<script src="modules/{$module_name}/themes/default/js/mytel-ui.js?v=2.1.0" defer></script>
-<script src="modules/{$module_name}/themes/default/js/mytel-call-model.js?v=2.1.0" defer></script>
-<script src="modules/{$module_name}/themes/default/js/mytel-calls.js?v=2.1.0" defer></script>
-<script src="modules/{$module_name}/themes/default/js/mytel-queue-controls.js?v=2.1.0" defer></script>
+<script src="modules/{$module_name}/themes/default/js/mytel-ui.js?v=2.2.0" defer></script>
+<script src="modules/{$module_name}/themes/default/js/mytel-call-model.js?v=2.2.0" defer></script>
+<script src="modules/{$module_name}/themes/default/js/mytel-calls.js?v=2.2.0" defer></script>
+<script src="modules/{$module_name}/themes/default/js/mytel-queue-controls.js?v=2.2.0" defer></script>
+<script src="modules/{$module_name}/themes/default/js/mytel-connection-changes.js?v=2.2.0" defer></script>

@@ -24,6 +24,7 @@
   $Id: paloControlPanelStatus.class.php, Thu 08 Apr 2021 05:37:16 PM EDT, nicolas@issabel.com
 */
 require_once __DIR__ . '/mytelRequestSecurity.php';
+require_once __DIR__ . '/mytelEndpointContacts.php';
 require_once 'libs/misc.lib.php';
 require_once 'libs/paloSantoDB.class.php';
 require_once 'AGI_AsteriskManager2.class.php';
@@ -51,6 +52,13 @@ class paloControlPanelStatus extends paloInterfaceSSE
     private $_parkingLotConfig = array();
     private $_parkedCalls = array();
     private $_parkingStatusKnown = FALSE;
+    private $_endpointContactFallback = array();
+    private $_endpointAors = array();
+    private $_contactListRows = array();
+    private $_contactListKnown = FALSE;
+    private $_contactListPending = FALSE;
+    private $_contactListDeadline = NULL;
+    private $_contactListActionId = NULL;
 
     // Constructor - abrir conexión a base de datos y a AMI    
 	function __construct($snapshotOnly = FALSE)
@@ -95,7 +103,7 @@ class paloControlPanelStatus extends paloInterfaceSSE
         foreach (get_class_methods(get_class($this)) as $sMetodo) {
             $regs = NULL;
             if (preg_match('/^msg_(.+)$/', $sMetodo, $regs)) {
-                if ($snapshotOnly && !in_array($regs[1], array('EndpointList', 'EndpointListComplete',
+                if ($snapshotOnly && !in_array($regs[1], array('EndpointList', 'EndpointListComplete', 'ContactList', 'ContactListComplete',
                     'PeerEntry', 'PeerlistComplete', 'Status', 'StatusComplete', 'QueueParams', 'QueueEntry',
                     'QueueMember', 'QueueStatusComplete', 'MeetmeList', 'MeetmeListComplete', 'ParkedCall',
                     'ParkedCallsComplete', 'Parkinglot', 'ParkinglotsComplete', 'DAHDIShowChannels', 'DAHDIShowChannelsComplete'))) continue;
@@ -339,6 +347,15 @@ class paloControlPanelStatus extends paloInterfaceSSE
 
                 'ip'                =>  NULL,
                 'registered'        =>  FALSE,
+                'ip_source'         =>  NULL,
+                'contacts'          =>  array(),
+                'contact_count'     =>  0,
+                'contact_ips'       =>  array(),
+                'contacts_known'    =>  FALSE,
+                'contact_details_known' => FALSE,
+                'selected_contact_id' => NULL,
+                'reachability'      =>  NULL,
+                'transport'         =>  NULL,
                 'active'           =>  array(),
             );
             
@@ -521,6 +538,15 @@ class paloControlPanelStatus extends paloInterfaceSSE
     private function _updateStatusFromAsterisk()
     {
         $this->_enumsInProgress = 0;
+        $this->_endpointContactFallback = $this->_endpointAors = $this->_contactListRows = array();
+        $this->_contactListKnown = $this->_contactListPending = FALSE;
+        $this->_contactListDeadline = NULL;
+        foreach (array('phones','iptrunks') as $type) foreach ($this->_internalState[$type] as &$endpoint) {
+            mytelApplyContactSnapshot($endpoint, array(), FALSE, FALSE, FALSE, NULL);
+            $endpoint['device_state'] = NULL;
+            $endpoint['registration_basis'] = NULL;
+        }
+        unset($endpoint);
         $technologies = array();
         foreach (array('phones', 'iptrunks') as $type)
             foreach ($this->_internalState[$type] as $item)
@@ -535,6 +561,7 @@ class paloControlPanelStatus extends paloInterfaceSSE
         if (isset($technologies['PJSIP'])) {
             $r = $this->_ami->PJSIPShowEndpoints($this->_actionid);
             if (isset($r['Response']) && $r['Response'] == 'Success') $this->_enumsInProgress++;
+
         }
 
         // Actualiza información de extensions y troncales IAX2
@@ -598,6 +625,9 @@ class paloControlPanelStatus extends paloInterfaceSSE
                 return FALSE;
             }
         }
+        if ($this->_snapshotOnly && isset($technologies['PJSIP']) && method_exists($this->_ami, 'PJSIPShowContacts'))
+            $this->_collectContactDetails();
+        $this->_finalizeContactSnapshots();
         return TRUE;
     }
     
@@ -633,50 +663,113 @@ class paloControlPanelStatus extends paloInterfaceSSE
         $objinfo =& $this->_internalState[$type][$channel];
         $state = isset($params['DeviceState']) ? strtolower(str_replace(array(' ', '_', '+'), '', $params['DeviceState'])) : '';
         $stateReady = in_array($state, array('notinuse', 'inuse', 'busy', 'ringing', 'ringinuse', 'onhold'), TRUE);
-        $contacts = isset($params['Contacts']) && is_string($params['Contacts']) ? $params['Contacts'] : '';
-        $address = NULL;
-        // EndpointList's DeviceState is not a registration result: an idle
-        // NonQual contact can report Unavailable when qualify is disabled.
-        // Contacts are the current bindings. Static trunks retain their separate
-        // device/qualification evidence instead of treating configured URIs as online.
-        if (preg_match('/sips?:(?:[^@,;\s>]+@)?(\[[^\]]+\]|[^:;,> \/@]+)/i', $contacts, $match)) {
-            $candidate = trim($match[1], '[]');
-            if (!in_array(strtolower($candidate), array('0.0.0.0', '::', '-none-', 'unknown', '(unspecified)'), TRUE)) $address = $candidate;
-        }
-        $objinfo['registered'] = $type === 'phones' && array_key_exists('Contacts', $params) ? !is_null($address) : $stateReady;
-        $objinfo['ip'] = $address;
+        $hasContacts = array_key_exists('Contacts', $params) && is_string($params['Contacts']);
+        $contacts = $hasContacts ? mytelBasicContactList($params['Contacts']) : array();
+        $this->_endpointContactFallback[$channel] = array('contacts'=>$contacts, 'known'=>$hasContacts);
+        $this->_endpointAors[$channel] = isset($params['Aor']) && is_string($params['Aor']) ?
+            array_values(array_filter(array_map('trim', explode(',', $params['Aor'])), 'strlen')) : array();
+        $objinfo['registered'] = $stateReady;
         $objinfo['device_state'] = $this->_filterUnknown($params, 'DeviceState');
-        $objinfo['registration_basis'] = $type === 'phones' && array_key_exists('Contacts', $params) ?
-            (!is_null($address) ? 'contact' : 'no-contact') : 'device-state';
-        $objinfo['transport'] = NULL;
-        if (preg_match('/;transport=(UDP|TCP|TLS|WS|WSS)(?:[;,> ]|$)/i', $contacts, $transport))
-            $objinfo['transport'] = strtoupper($transport[1]);
-        elseif (preg_match('/sips:/i', $contacts)) $objinfo['transport'] = 'TLS';
+        $objinfo['registration_basis'] = 'device-state';
+        mytelApplyContactSnapshot($objinfo, $contacts, $hasContacts, FALSE, $type === 'phones', 'pjsip-endpoint-contact-uri');
     }
 
     // Evento que contiene información sobre enumeración de SIPPeers, IAXpeerlist
     function msg_PeerEntry($sEvent, $params, $sServer, $iPort)
     {
         $this->_dumpevent($sEvent, $params);
+        if ($this->_enumsInProgress <= 0 || !isset($params['ActionID'], $params['ObjectName']) || $params['ActionID'] !== $this->_actionid) return;
+        $tech = isset($params['Channeltype']) ? $params['Channeltype'] : (isset($params['ChannelType']) ? $params['ChannelType'] : '');
+        if (!is_string($tech)) return;
+        $tech = strtoupper($tech); if ($tech === 'IAX') $tech = 'IAX2';
+        $channel = $tech . '/' . $params['ObjectName'];
+        $type = isset($this->_internalState['phones'][$channel]) ? 'phones' : 'iptrunks';
+        if (!isset($this->_internalState[$type][$channel])) return;
+        $endpoint =& $this->_internalState[$type][$channel];
+        if ($tech === 'SIP') mytelApplySipPeerSnapshot($endpoint, $params);
+        else {
+            // Preserve existing IAX registration interpretation; this feature
+            // adds observed SIP/PJSIP contact metadata only.
+            $status = isset($params['Status']) && is_string($params['Status']) ? $params['Status'] : '';
+            $endpoint['registered'] = strpos($status, 'OK') === 0;
+            $endpoint['ip'] = $endpoint['registered'] && isset($params['IPaddress']) ? mytelContactAddress($params['IPaddress']) : NULL;
+            $endpoint['device_state'] = $status === '' ? NULL : $status;
+            $endpoint['registration_basis'] = 'peer-status';
+        }
+    }
 
-        if ($this->_enumsInProgress <= 0 || $params['ActionID'] != $this->_actionid) return;
-    	
-        if ($params['Channeltype'] == 'IAX') $params['Channeltype'] = 'IAX2';
-        $channel = $params['Channeltype'].'/'.$params['ObjectName'];
-        if (isset($this->_internalState['phones'][$channel])) {
-        	$objinfo =& $this->_internalState['phones'][$channel];
-            $objinfo['ip'] = NULL;
-            $objinfo['registered'] = (strpos($params['Status'], 'OK') === 0);
-            if ($objinfo['registered']) {
-            	$objinfo['ip'] = $params['IPaddress'];
+    private function _collectContactDetails()
+    {
+        // Core data is already complete. A failed optional ACK/list can close
+        // this connection without turning a healthy live snapshot into failure.
+        // Legacy SSE skips optional details so its long-lived stream is intact.
+        $overall = is_numeric($this->_snapshotDeadline) ? (float)$this->_snapshotDeadline : microtime(TRUE)+5;
+        $this->_contactListDeadline = min($overall, microtime(TRUE)+1.0);
+        if (microtime(TRUE) >= $this->_contactListDeadline) return;
+        $this->_contactListActionId = $this->_actionid . '-contacts';
+        $this->_contactListPending = TRUE;
+        $started = FALSE;
+        try {
+            $this->_ami->setDeadline($this->_contactListDeadline);
+            $response = $this->_ami->PJSIPShowContacts($this->_contactListActionId);
+            if (!is_array($response) || !isset($response['Response']) || $response['Response'] !== 'Success') {
+                $this->_contactListKnown = isset($response['Response'], $response['Message']) &&
+                    $response['Response'] === 'Error' && trim($response['Message']) === 'No Contacts found';
+                return;
             }
-        } elseif (isset($this->_internalState['iptrunks'][$channel])) {
-            $objinfo =& $this->_internalState['iptrunks'][$channel];
-            $objinfo['ip'] = NULL;
-            $objinfo['registered'] = (strpos($params['Status'], 'OK') === 0);
-            if ($objinfo['registered']) {
-                $objinfo['ip'] = $params['IPaddress'];
+            $started = TRUE;
+            while ($this->_contactListPending && !is_null($this->_ami->socket) && microtime(TRUE) < $this->_contactListDeadline) {
+                if (!$this->_ami->procesarPaquetes())
+                    $this->_ami->procesarActividad(min(0.05,max(0,$this->_contactListDeadline-microtime(TRUE))));
             }
+        } catch (Throwable $error) {
+            $this->_contactListKnown = FALSE;
+        } finally {
+            if (!$this->_contactListKnown) {
+                $this->_contactListRows = array();
+                // An incomplete event list may still have frames in flight.
+                // This snapshot owns the connection; close without another
+                // command instead of allowing Logoff to wait past the cutoff.
+                if ($started && !is_null($this->_ami->socket)) $this->_ami->disconnect(TRUE);
+            }
+            $this->_contactListPending = FALSE;
+            $this->_ami->setDeadline(is_numeric($this->_snapshotDeadline) ? $this->_snapshotDeadline : NULL);
+        }
+    }
+
+    function msg_ContactList($sEvent, $params, $sServer, $iPort)
+    {
+        if (!$this->_contactListPending || !isset($params['ActionID']) || $params['ActionID'] !== $this->_contactListActionId) return;
+        if (count($this->_contactListRows) >= 10000) { $this->_contactListPending = FALSE; $this->_contactListRows = array(); return; }
+        $this->_contactListRows[] = $params;
+    }
+
+    function msg_ContactListComplete($sEvent, $params, $sServer, $iPort)
+    {
+        if (!$this->_contactListPending || !isset($params['ActionID']) || $params['ActionID'] !== $this->_contactListActionId) return;
+        $this->_contactListKnown = TRUE;
+        $this->_contactListPending = FALSE;
+    }
+
+    private function _finalizeContactSnapshots()
+    {
+        $byAor = $detailed = array();
+        foreach ($this->_endpointAors as $channel=>$aors) foreach ($aors as $aor) $byAor[$aor][] = $channel;
+        foreach ($this->_contactListRows as $row) {
+            $owner = isset($row['Endpoint']) && is_string($row['Endpoint']) ? 'PJSIP/' . $row['Endpoint'] : NULL;
+            $aor = isset($row['ObjectName']) && is_string($row['ObjectName']) ? preg_split('/;@|@@/', $row['ObjectName'], 2)[0] : NULL;
+            $targets = !is_null($aor) && isset($byAor[$aor]) ? $byAor[$aor] : (!is_null($owner) ? array($owner) : array());
+            $contact = mytelNormalizeContact($row, time());
+            if (is_null($contact)) continue;
+            foreach ($targets as $channel) $detailed[$channel][] = $contact;
+        }
+        foreach ($this->_endpointContactFallback as $channel=>$fallback) {
+            $type = isset($this->_internalState['phones'][$channel]) ? 'phones' : 'iptrunks';
+            if (!isset($this->_internalState[$type][$channel])) continue;
+            $contacts = $this->_contactListKnown ? (isset($detailed[$channel]) ? $detailed[$channel] : array()) : $fallback['contacts'];
+            mytelApplyContactSnapshot($this->_internalState[$type][$channel], $contacts,
+                $this->_contactListKnown || $fallback['known'], $this->_contactListKnown, $type === 'phones',
+                $this->_contactListKnown ? 'pjsip-contact-uri' : 'pjsip-endpoint-contact-uri');
         }
     }
 

@@ -480,10 +480,10 @@ function modificarReferenciasLibreriasJS($smarty, $module_name)
         // Issabel automatically includes every stylesheet and script here.
         // panel.tpl loads these assets in dependency order with release versions.
         // A second copy would bind two click handlers to a single call action.
-        if (preg_match('~themes/default/(?:js/mytel-(?:ui|call-model|calls|queue-controls)\.js|css/mytel(?:-queue-controls)?\.css)[\x22\x27?]~', $listaLibsJS_modulo[$k])) {
+        if (preg_match('~themes/default/(?:js/mytel-(?:ui|call-model|calls|queue-controls|connection-changes)\.js|css/mytel(?:-queue-controls)?\.css)[\x22\x27?]~', $listaLibsJS_modulo[$k])) {
             unset($listaLibsJS_modulo[$k]);
         } elseif (strpos($listaLibsJS_modulo[$k], 'themes/default/js/javascript.js') !== FALSE) {
-            $listaLibsJS_modulo[$k] = str_replace('javascript.js', 'javascript.js?v=2.1.0', $listaLibsJS_modulo[$k]);
+            $listaLibsJS_modulo[$k] = str_replace('javascript.js', 'javascript.js?v=2.2.0', $listaLibsJS_modulo[$k]);
         } elseif (strpos($listaLibsJS_modulo[$k], 'themes/default/js/jquery-') !== FALSE) {
             $sjQueryRef = $listaLibsJS_modulo[$k];
             unset($listaLibsJS_modulo[$k]);

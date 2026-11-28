@@ -456,6 +456,11 @@ class AGI_AsteriskManager2 extends AGI_AsteriskManager
     	return $this->send_request('PJSIPShowEndpoints', $actionid ? array('ActionID' => $actionid) : array());
     }
 
+    function PJSIPShowContacts($actionid = NULL)
+    {
+        return $this->send_request('PJSIPShowContacts', $actionid ? array('ActionID'=>$actionid) : array());
+    }
+
     function SIPPeers($actionid = NULL)
     {
     	return $this->send_request('SIPPeers', $actionid ? array('ActionID' => $actionid) : array());

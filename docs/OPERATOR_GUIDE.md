@@ -10,6 +10,10 @@ Extension cards show registration and current activity. An extension can have se
 
 Green indicates a registered extension or connected trunk. Gray indicates an offline or unconfirmed connection. A valid PJSIP contact can stay registered while its handset is idle, even with qualify disabled.
 
+Open an extension to inspect its current PJSIP contacts. Several devices can register on one extension. The Contact address is the route stored by Asterisk. A gray **Unknown** badge means the PBX did not confirm registration. Unknown extensions are excluded from the **Offline** total. The Via address, when supplied, was advertised by the client. NAT and the endpoint configuration can make these addresses differ. Reachability is reported independently of registration when Asterisk qualifies a contact.
+
+Search the directory by current contact address or extension. The overview provides shortcuts for online extensions, ringing calls, waiting callers and offline extensions. Expand **Connection changes** to review the last 20 registration or address transitions observed while this tab was open. The first successful snapshot after a disconnection starts a fresh comparison. Reloading the page clears the history.
+
 The active-call workspace groups channels only when Asterisk reports the same linked call ID. All observed channel legs remain available for inspection. Channels without a linked ID remain separate; matching caller numbers alone never proves they are the same call.
 
 Use the direction filters to switch between incoming, outgoing, internal and unclassified calls. The panel uses PBX direction and routing evidence when available. Calls with insufficient evidence appear under Unknown.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.0 — 2026-11-28
+
+- Refresh registration addresses even when an extension stays online. Clear withdrawn addresses from cards and open details.
+- Show simultaneous PJSIP bindings and distinguish the registration contact from the client-advertised Via address.
+- Add a compact operator overview, address search and a short history of connection changes observed in the open tab.
+
 ## 2.1.0 — 2026-11-26
 
 - Added contextual blind transfer, consultation transfer, directed pickup and call parking with fresh channel identity checks.

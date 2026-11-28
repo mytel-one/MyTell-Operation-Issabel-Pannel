@@ -61,7 +61,8 @@
     function findPhone(extension) { return phones.filter(function (phone) { return String(model.get(phone,'extension',''))===String(extension); })[0] || null; }
     function appendPair(list, label, value, className) {
         list.appendChild(node('dt','',label));
-        list.appendChild(node('dd',className || '',model.present(value)?value:'Not reported'));
+        // "Unknown" is an intentional UI state, not a missing AMI value.
+        list.appendChild(node('dd',className || '',value==='Unknown' || model.present(value)?value:'Not reported'));
     }
     function setText(element, value) { if (element && element.textContent!==String(value)) element.textContent=String(value); }
     function button(label, action, attributes) {
@@ -91,14 +92,14 @@
     }
     function updateSource(container) {
         var selects=container.querySelectorAll('[data-operator-source]');
-        var options=phones.map(function (phone) { return {number:String(model.get(phone,'extension','')),name:model.get(phone,'description',''),registered:registered(phone)}; });
+        var options=phones.map(function (phone) { return {number:String(model.get(phone,'extension','')),name:model.get(phone,'description',''),registered:registered(phone),registration:global.MyTelUI?global.MyTelUI.registrationState(phone):registered(phone)?'online':'offline'}; });
         options=options.filter(function (option,index) { return options.findIndex(function (candidate) { return candidate.number===option.number; })===index; });
         options.sort(function (a,b) { return a.number.localeCompare(b.number,undefined,{numeric:true}); });
         var signature=JSON.stringify(options);
         Array.prototype.forEach.call(selects,function(select){if (select.getAttribute('data-options-signature')!==signature) {
             select.replaceChildren();
             var placeholder=node('option','',options.length?'Choose extension':'No extensions available'); placeholder.value=''; select.appendChild(placeholder);
-            options.forEach(function (option) { var item=node('option','',option.number+' — '+option.name+(option.registered?'':' (offline)')); item.value=option.number; item.disabled=!option.registered; select.appendChild(item); });
+            options.forEach(function (option) { var item=node('option','',option.number+' — '+option.name+(option.registration==='unknown'?' (registration unknown)':option.registered?'':' (offline)')); item.value=option.number; item.disabled=!option.registered; select.appendChild(item); });
             select.setAttribute('data-options-signature',signature);
         }
         if (sourceExtension && !findPhone(sourceExtension)) sourceExtension='';
@@ -109,7 +110,7 @@
     function draftFor(leg){var key=legKey(leg);if(!callDrafts[key])callDrafts[key]={query:'',target:'',lot:''};return callDrafts[key];}
     function updateControlForm(form,leg){
         var draft=draftFor(leg);var picker=form.querySelector('[data-role=transfer-target]');
-        if(picker){var options=model.destinationOptions(phones,draft.query,leg.extension,global.MyTelUI&&global.MyTelUI.favoriteNumbers?global.MyTelUI.favoriteNumbers():[]);var signature=JSON.stringify(options.slice(0,80));if(picker.getAttribute('data-options')!==signature){picker.replaceChildren();var placeholder=node('option','','Choose destination');placeholder.value='';picker.appendChild(placeholder);options.slice(0,80).forEach(function(item){var option=node('option','',(item.favorite?'★ ':'')+item.extension+' — '+item.name+(item.registered?'':' (offline)'));option.value=item.extension;picker.appendChild(option);});picker.setAttribute('data-options',signature);}picker.value=draft.target;setText(form.querySelector('[data-destination-count]'),options.length>80?'Showing 80 of '+options.length+' matches. Refine your search.':options.length+' destination'+(options.length===1?'':'s'));}
+        if(picker){var options=model.destinationOptions(phones,draft.query,leg.extension,global.MyTelUI&&global.MyTelUI.favoriteNumbers?global.MyTelUI.favoriteNumbers():[]);var signature=JSON.stringify(options.slice(0,80));if(picker.getAttribute('data-options')!==signature){picker.replaceChildren();var placeholder=node('option','','Choose destination');placeholder.value='';picker.appendChild(placeholder);options.slice(0,80).forEach(function(item){var option=node('option','',(item.favorite?'★ ':'')+item.extension+' — '+item.name+(item.registration==='unknown'?' (registration unknown)':item.registered?'':' (offline)'));option.value=item.extension;picker.appendChild(option);});picker.setAttribute('data-options',signature);}picker.value=draft.target;setText(form.querySelector('[data-destination-count]'),options.length>80?'Showing 80 of '+options.length+' matches. Refine your search.':options.length+' destination'+(options.length===1?'':'s'));}
         var canSend=fresh() && !requestInFlight;
         Array.prototype.forEach.call(form.querySelectorAll('[data-action=transfer-call],[data-action=consult-call]'),function(button){button.disabled=!canSend || !draft.target || !findPhone(draft.target) || String(draft.target)===String(leg.extension || '');});
         var park=form.querySelector('[data-action=park-call]');if(park)park.disabled=!canSend || !draft.lot || !parkingLots().some(function(lot){return String(lot.id)===String(draft.lot);});
@@ -175,6 +176,81 @@
             target.setAttribute('data-summary',signature);
         });
     }
+    function attentionSummary(container) {
+        var ringing = calls.filter(function(call) {
+            return call.state === 'ringing';
+        }).length;
+        setText(container.querySelector('[data-attention-count=ringing]'), loaded() ? ringing : '—');
+
+        var waits = model.list(model.get(controller(), 'queues', [])).map(function(queue) {
+            return model.queueSummary(queue, currentTime());
+        });
+        var waiting = waits.reduce(function(total, queue) { return total + queue.waiting; }, 0);
+        var known = waits.filter(function(queue) { return queue.waiting > 0 && queue.longest != null; });
+        var longest = known.length ? Math.max.apply(null, known.map(function(queue) {
+            return queue.longest;
+        })) : null;
+        var partial = waits.some(function(queue) { return queue.partial; });
+        var label = !loaded() ? 'Waiting for live data' :
+            waiting === 0 ? 'No callers waiting' :
+            longest == null ? 'Wait time not reported' :
+            'Longest wait ' + model.duration(longest) + (partial ? ' · partial' : '');
+        setText(container.querySelector('[data-longest-wait]'), label);
+
+        ['ringing', 'waiting'].forEach(function(kind) {
+            var button = container.querySelector('[data-attention=' + kind + ']');
+            if (button) button.disabled = !loaded();
+        });
+    }
+
+    function contactAddress(address, port) {
+        if (!address) return 'Not reported';
+        var text = String(address);
+        if (port != null) {
+            text = (text.indexOf(':') !== -1 ? '[' + text.replace(/^\[|\]$/g, '') + ']' : text) + ':' + port;
+        }
+        return text;
+    }
+
+    function endpointDetails(info, target, open) {
+        var details = node('details', 'mytel-endpoint-details');
+        details.open = !!open;
+        details.appendChild(node('summary', '', 'Endpoint addresses' +
+            (info.known ? ' (' + info.count + ' contact' + (info.count === 1 ? '' : 's') + ')' : '')));
+        details.appendChild(node('p', 'mytel-action-note', info.detailsKnown ?
+            'Contact URI hosts and client-advertised Via are separate observations. No received source address is inferred.' :
+            'Only basic endpoint information is available. Contact status, Via and expiry may not be reported.'));
+        if (!info.contacts.length) {
+            details.appendChild(node('p', 'mytel-empty mytel-empty-small', info.known ?
+                'No active contacts are reported.' : 'Individual contact records are not reported.'));
+        }
+        info.contacts.forEach(function(contact, index) {
+            var row = node('section', 'mytel-contact');
+            var heading = node('div', 'mytel-contact-heading');
+            heading.appendChild(node('h4', '', 'Contact ' + (index + 1)));
+            var label = {Reachable: 'Reachable', Unreachable: 'Unreachable',
+                NonQualified: 'Not monitored', Unknown: 'Unknown'}[contact.status] || 'Unknown';
+            var statusClass = contact.status === 'Reachable' ? 'reachable' :
+                contact.status === 'Unreachable' ? 'unreachable' : 'unknown';
+            heading.appendChild(node('span', 'mytel-contact-status ' + statusClass, label));
+            row.appendChild(heading);
+            var fields = node('dl', 'mytel-detail-grid');
+            appendPair(fields, contact.source === 'sip-peer' ? 'SIP peer address' : 'Contact URI host',
+                contactAddress(contact.address, contact.port));
+            appendPair(fields, 'Transport', contact.transport);
+            appendPair(fields, 'Advertised Via', contact.viaAddress ?
+                contactAddress(contact.viaAddress, contact.viaPort) : null);
+            appendPair(fields, 'Round trip', typeof contact.roundtrip === 'number' ?
+                contact.roundtrip.toFixed(1) + ' ms' : null);
+            appendPair(fields, 'Expiry', contact.permanent === true ? 'Permanent' :
+                typeof contact.expiresAt === 'number' ? new Date(contact.expiresAt * 1000).toLocaleString('en-GB') : null);
+            appendPair(fields, 'Address source', {'contact-uri': 'Contact URI',
+                'endpoint-contact-uri': 'Endpoint contact URI', 'sip-peer': 'SIP peer'}[contact.source] || null);
+            row.appendChild(fields);
+            details.appendChild(row);
+        });
+        target.appendChild(details);
+    }
     function parkingGuidance(container){
         var slots=model.list(model.get(controller(),'parkinglots',[]));var bySlot=Object.create(null);slots.forEach(function(slot){bySlot[String(model.get(slot,'extension',''))]=slot;});
         Array.prototype.forEach.call(container.querySelectorAll('[data-parking-slot]'),function(element){var number=element.getAttribute('data-parking-slot');var slot=bySlot[number];var channel=model.get(slot,'Channel',null),uniqueid=model.get(slot,'Uniqueid',null);var known=model.get(latestSnapshot(),'parking_status_known',false)===true;var occupied=!!(channel && uniqueid && /^[0-9*#]{1,40}$/.test(number));var message=occupied?(fresh()&&known?'Dial '+number+' on your phone to retrieve this occupied slot.':'Last observed occupied. Reconnect before using the parking state.'):'';setText(element.querySelector('[data-parking-guidance]'),message);var status=element.querySelector('[data-parking-state]');if(status){var remaining=model.get(slot,'Remaining',null);setText(status,occupied?'Occupied'+(model.get(slot,'CallerIDNum',null)?' · '+model.get(slot,'CallerIDNum',''):'')+(remaining!=null?' · '+model.duration(remaining)+' remaining':''):known?'Available':'State not reported');element.setAttribute('data-occupied',occupied?'true':'false');}});
@@ -213,13 +289,15 @@
         var call=selection.type==='call'?calls.filter(function (item) { return item.id===selection.id; })[0]:null;
         var legs=phone?model.list(model.get(phone,'active',[])).map(function (input) { return model.normalizeLeg(input,model.get(phone,'extension',null)); }):call?call.legs:[];
         var memberships=phone?model.queueMemberships(model.list(model.get(controller(),'queues',null)),phone):[];
+        var endpoint=phone && global.MyTelUI?global.MyTelUI.endpointInfo(phone):null;
         var visibleAction=actionState();
-        var signature=stableSignature({selection:selection,description:model.get(phone,'description',null),registered:phone&&registered(phone),ip:model.get(phone,'ip',null),tech:model.get(phone,'tech',null),deviceState:model.get(phone,'device_state',null),registrationBasis:model.get(phone,'registration_basis',null),legs:legs,lots:parkingLots(),access:global.var_init&&global.var_init.OPERATOR_ACCESS,memberships:memberships,call:call,source:sourceExtension,fresh:fresh(),action:visibleAction});
+        var signature=stableSignature({selection:selection,description:model.get(phone,'description',null),registered:phone&&registered(phone),registration:phone&&global.MyTelUI?global.MyTelUI.registrationState(phone):null,endpoint:endpoint,tech:model.get(phone,'tech',null),deviceState:model.get(phone,'device_state',null),registrationBasis:model.get(phone,'registration_basis',null),legs:legs,lots:parkingLots(),access:global.var_init&&global.var_init.OPERATOR_ACCESS,memberships:memberships,call:call,source:sourceExtension,fresh:fresh(),action:visibleAction});
         if (!force && signature===inspectorSignature) return;
         inspectorSignature=signature;
         var openDetails=Array.prototype.map.call(target.querySelectorAll('.mytel-inspector-call details[open]'),function(details){return {channel:details.closest('.mytel-inspector-call').getAttribute('data-channel-key'),kind:details.getAttribute('data-control-kind') || 'technical'};});
         var focused=document.activeElement;var focusedChannel=focused && focused.closest('.mytel-inspector-call');
-        var focusState=target.contains(focused)?{id:focused.id,role:focused.getAttribute('data-role'),action:focused.getAttribute('data-action'),kind:focused.closest('[data-control-kind]')&&focused.closest('[data-control-kind]').getAttribute('data-control-kind'),channel:focusedChannel && focusedChannel.getAttribute('data-channel-key'),summary:focused.tagName==='SUMMARY'}:null;
+        var endpointWasOpen=target.querySelector('.mytel-endpoint-details')&&target.querySelector('.mytel-endpoint-details').open;
+        var focusState=target.contains(focused)?{endpoint:!!focused.closest('.mytel-endpoint-details'),id:focused.id,role:focused.getAttribute('data-role'),action:focused.getAttribute('data-action'),kind:focused.closest('[data-control-kind]')&&focused.closest('[data-control-kind]').getAttribute('data-control-kind'),channel:focusedChannel && focusedChannel.getAttribute('data-channel-key'),summary:focused.tagName==='SUMMARY'}:null;
         target.replaceChildren();
         setText(dialog.querySelector('#mytel-inspector-title'),phone?'Extension '+model.get(phone,'extension',''):selection.type==='call'?'Live call details':'Extension details');
         var freshness=node('p','mytel-inspector-freshness',fresh()?'Live PBX data':'Last known data · reconnect before taking an action'); target.appendChild(freshness);
@@ -228,10 +306,12 @@
         if (phone) {
             target.appendChild(node('h3','mytel-inspector-name',model.get(phone,'description','')));
             var facts=node('dl','mytel-detail-grid');
-            appendPair(facts,'Registration',registered(phone)?'Registered':'Unregistered','mytel-registration-value '+(registered(phone)?'online':'offline')); appendPair(facts,'IP address',model.get(phone,'ip',null));
+            var registration=global.MyTelUI?global.MyTelUI.registrationState(phone):registered(phone)?'online':'offline';appendPair(facts,'Registration',{online:'Registered',offline:'Unregistered',unknown:'Unknown'}[registration],'mytel-registration-value '+registration); appendPair(facts,'Endpoint address',endpoint&&endpoint.addresses.length?endpoint.addresses.join(', '):null);
+            appendPair(facts,'Address source',endpoint?{'pjsip-contact-uri':'PJSIP Contact URI','pjsip-endpoint-contact-uri':'PJSIP endpoint contact URI','sip-peer':'SIP peer'}[endpoint.source] || (endpoint.contacts.length?'See contact records':null):null);appendPair(facts,'Reachability',endpoint&&endpoint.reachability===true?'Reachable':endpoint&&endpoint.reachability===false?'Unreachable':'Not measured');
             appendPair(facts,'Device state',model.get(phone,'device_state',null));appendPair(facts,'Registration basis',model.get(phone,'registration_basis',null));
             appendPair(facts,'Technology',model.get(phone,'tech',null)); appendPair(facts,'Device channel',model.get(phone,'channel',null));
             appendPair(facts,'Active channels',legs.length); appendPair(facts,'New voicemail',model.get(phone,'NewMessages',null)); target.appendChild(facts);
+            if(endpoint)endpointDetails(endpoint,target,endpointWasOpen);
             var callback=node('div','mytel-callback-controls');
             var source=findPhone(sourceExtension);
             var callButton=button('Call extension '+model.get(phone,'extension',''),'callback',{'data-target-extension':model.get(phone,'extension','')});
@@ -255,6 +335,7 @@
         Array.prototype.forEach.call(target.querySelectorAll('.mytel-inspector-call'),function(card){var key=card.getAttribute('data-channel-key');openDetails.forEach(function(detail){if(detail.channel===key){var restored=detail.kind==='technical'?card.querySelector('.mytel-channel-details'):card.querySelector('[data-control-kind="'+detail.kind+'"]');if(restored)restored.open=true;}});if(focusState && key===focusState.channel){var area=focusState.kind?card.querySelector('[data-control-kind="'+focusState.kind+'"]'):card;var candidate=focusState.summary?area&&area.querySelector('summary'):focusState.role?card.querySelector('[data-role="'+focusState.role+'"]'):card.querySelector('[data-action="'+focusState.action+'"]');if(candidate && !candidate.disabled)candidate.focus();}});
         if(focusState && !focusState.channel && focusState.action){var restored=target.querySelector('[data-action="'+focusState.action+'"]');if(restored && !restored.disabled)restored.focus();}
         if(focusState && focusState.id){var restoredById=document.getElementById(focusState.id);if(restoredById && target.contains(restoredById) && !restoredById.disabled)restoredById.focus();}
+        if(focusState && focusState.endpoint && focusState.summary){var endpointSummary=target.querySelector('.mytel-endpoint-details summary');if(endpointSummary)endpointSummary.focus();}
     }
     function openInspector(type,id) {
         var container=root();var dialog=container && container.querySelector('#mytel-extension-inspector');if(!dialog)return;
@@ -292,7 +373,7 @@
         var latest=snapshot || model.get(controller(),'latestSnapshot',null);
         calls=model.collectCalls(phones,latest && Array.isArray(latest.live_calls)?latest.live_calls:null);
         calls.forEach(function(call){call.extensionNames=call.extensions.map(function(extension){return model.get(findPhone(extension),'description','');}).filter(model.present);});
-        updateSource(container);renderCallRows(container);queueMetrics(container);parkingGuidance(container);
+        updateSource(container);renderCallRows(container);queueMetrics(container);parkingGuidance(container);attentionSummary(container);
         Array.prototype.forEach.call(container.querySelectorAll('[data-freshness]'),function (element) { setText(element,!loaded()?'Waiting for data':fresh()?'Live':'Last known data');element.setAttribute('data-fresh',fresh()?'true':'false'); });
         renderInspector(container,false);tickClocks(container);
     }
@@ -307,6 +388,7 @@
             var form=event.target.closest('[data-control-channel]');if(form){var leg=findLeg(form.getAttribute('data-control-channel'),form.getAttribute('data-control-uniqueid'));if(leg){var draft=draftFor(leg);if(event.target.getAttribute('data-role')==='transfer-target')draft.target=event.target.value;if(event.target.getAttribute('data-role')==='parking-lot')draft.lot=event.target.value;updateControlForm(form,leg);}}
         });
         container.addEventListener('click',function (event) {
+            var attention=event.target.closest('[data-attention]');if(attention && container.contains(attention)){if(attention.getAttribute('data-attention')==='ringing'){callFilter='ringing';directionFilter='all';callQuery='';var search=container.querySelector('#mytel-call-search');if(search)search.value='';var state=container.querySelector('#mytel-call-state');if(state)state.value='ringing';Array.prototype.forEach.call(container.querySelectorAll('[data-call-direction]'),function(button){button.setAttribute('aria-pressed',button.getAttribute('data-call-direction')==='all'?'true':'false');});update();var heading=container.querySelector('#mytel-live-title');if(heading){heading.scrollIntoView({block:'start'});heading.focus();}}if(attention.getAttribute('data-attention')==='waiting'){var heading=container.querySelector('#mytel-queues-title');if(heading){heading.scrollIntoView({block:'start'});heading.focus();}}return;}
             var direction=event.target.closest('[data-call-direction]');
             if(direction && container.contains(direction)){directionFilter=direction.getAttribute('data-call-direction');Array.prototype.forEach.call(container.querySelectorAll('[data-call-direction]'),function(item){item.setAttribute('aria-pressed',item===direction?'true':'false');});update();return;}
             var action=event.target.closest('[data-action]');

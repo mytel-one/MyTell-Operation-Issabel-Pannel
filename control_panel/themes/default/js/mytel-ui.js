@@ -28,20 +28,26 @@
         var registered = read(phone, 'registered', false);
         return registered === true || registered === 1 || registered === '1';
     }
+    function registrationState(phone){
+        var known=read(phone,'registration_known',null);var registered=read(phone,'registered',null);
+        if(known===false || known==null && [true,false,0,1,'0','1'].indexOf(registered)===-1)return 'unknown';
+        return isRegistered(phone)?'online':'offline';
+    }
 
     function phoneState(phone) {
         var active = collection(read(phone, 'active', []));
         var state = read(phone, 'trunkstate', '');
         if (state === 'Up' || active.some(function (call) { return read(call, 'ChannelStateDesc', '') === 'Up'; })) return 'busy';
         if (state === 'Ringing' || active.some(function (call) { return /^Ring/.test(read(call, 'ChannelStateDesc', '')); })) return 'ringing';
-        return isRegistered(phone) ? 'online' : 'offline';
+        return registrationState(phone);
     }
 
     function matches(phone, query, filter) {
         var state = phoneState(phone);
+        var registration=registrationState(phone);
         var statusMatches = filter === 'all' || (filter === 'busy' && state === 'busy') ||
-            (filter === 'online' && isRegistered(phone)) || (filter === 'offline' && !isRegistered(phone));
-        var searchable = normalize(read(phone, 'extension', '') + ' ' + read(phone, 'description', '') + ' ' + read(phone, 'channel', ''));
+            (filter === 'online' && registration==='online') || (filter === 'offline' && registration==='offline') || (filter==='unknown' && registration==='unknown');
+        var searchable = normalize(read(phone, 'extension', '') + ' ' + read(phone, 'description', '') + ' ' + read(phone, 'channel', '')+' '+endpointInfo(phone).searchText);
         return statusMatches && searchable.indexOf(normalize(query)) !== -1;
     }
 
@@ -49,11 +55,60 @@
         var result = {all: phones.length, online: 0, offline: 0, busy: 0, waiting: 0};
         phones.forEach(function (phone) {
             var state = phoneState(phone);
-            result[isRegistered(phone) ? 'online' : 'offline']++;
+            var registration=registrationState(phone);if(registration!=='unknown')result[registration]++;
             if (state === 'busy') result.busy++;
         });
         queues.forEach(function (queue) { result.waiting += collection(read(queue, 'callers', [])).length; });
         return result;
+    }
+    function endpointInfo(phone) {
+        var contacts = collection(read(phone, 'contacts', [])).map(function(contact) {
+            return {
+                id: read(contact, 'id', null),
+                address: read(contact, 'address', null),
+                port: read(contact, 'port', null),
+                transport: read(contact, 'transport', null),
+                source: read(contact, 'address_source', null),
+                viaAddress: read(contact, 'via_address', null),
+                viaPort: read(contact, 'via_port', null),
+                status: read(contact, 'status', 'Unknown'),
+                reachable: read(contact, 'reachable', null),
+                expiresAt: read(contact, 'expires_at', null),
+                permanent: read(contact, 'permanent', null),
+                roundtrip: read(contact, 'roundtrip_ms', null)
+            };
+        });
+        var addresses = contacts.map(function(contact) {
+            return contact.address;
+        }).concat(collection(read(phone, 'contact_ips', []))).filter(function(address, index, array) {
+            return typeof address === 'string' && address !== '' && array.indexOf(address) === index;
+        });
+        var legacy = read(phone, 'ip', null);
+        if (!addresses.length && typeof legacy === 'string' && legacy !== '') addresses.push(legacy);
+
+        var count = read(phone, 'contact_count', contacts.length);
+        if (typeof count !== 'number' || count < 0) count = contacts.length;
+        var known = read(phone, 'contacts_known', false) === true;
+        var source = read(phone, 'ip_source', null);
+        var prefix = count > 1 ? count + ' contacts · ' :
+            source === 'sip-peer' ? 'SIP peer ' :
+            source === 'pjsip-contact-uri' || source === 'pjsip-endpoint-contact-uri' ? 'Contact ' : 'Address ';
+        var label = addresses.length ? prefix + addresses.join(', ') :
+            known && count === 0 ? 'No active contact' : 'Address not reported';
+        return {
+            contacts: contacts,
+            addresses: addresses,
+            count: count,
+            known: known,
+            detailsKnown: read(phone, 'contact_details_known', false) === true,
+            source: source,
+            reachability: read(phone, 'reachability', null),
+            transport: read(phone, 'transport', null),
+            label: label,
+            searchText: addresses.concat(contacts.map(function(contact) {
+                return contact.viaAddress || '';
+            })).join(' ')
+        };
     }
 
     function sanitizePreferences(value) {
@@ -66,7 +121,7 @@
     function preferenceStore() { try{return preferenceScope()==='session'?global.sessionStorage:global.localStorage;}catch(ignore){return null;} }
     function access(action) { return !!(global.var_init && global.var_init.OPERATOR_ACCESS && global.var_init.OPERATOR_ACCESS[action]===true); }
 
-    var api = {normalize: normalize, phoneState: phoneState, matches: matches, summarize: summarize,sanitizePreferences:sanitizePreferences,preferenceScope:preferenceScope,preferenceStore:preferenceStore,access:access};
+    var api = {normalize: normalize, phoneState: phoneState, registrationState:registrationState,matches: matches, summarize: summarize,endpointInfo:endpointInfo,sanitizePreferences:sanitizePreferences,preferenceScope:preferenceScope,preferenceStore:preferenceStore,access:access};
     if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
     global.MyTelUI = api;
     var document = global.document;
@@ -211,15 +266,16 @@
             card.hidden = !shown;
             if (shown) visible++;
             card.setAttribute('data-phone-state', state);
-            card.setAttribute('data-registration', isRegistered(phone) ? 'online' : 'offline');
+            card.setAttribute('data-registration', registrationState(phone));
             card.setAttribute('tabindex', '0');
             card.setAttribute('role', 'button');
             card.setAttribute('aria-pressed', global.selectedContainer === card ? 'true' : 'false');
-            var registrationName = isRegistered(phone) ? phrase('آنلاین', 'Online') : phrase('آفلاین', 'Offline');
+            var registrationName = {online:phrase('آنلاین','Online'),offline:phrase('آفلاین','Offline'),unknown:phrase('نامشخص','Unknown')}[registrationState(phone)];
             var activityName = {busy: phrase('در مکالمه', 'In call'), ringing: phrase('در حال زنگ', 'Ringing')}[state];
             var stateName = registrationName + (activityName ? ' · ' + activityName : '');
             card.setAttribute('aria-label', read(phone, 'extension', '') + ' ' + read(phone, 'description', '') + (english ? ', ' : '، ') + stateName);
             text(card, '.mytel-extension-state', stateName);
+            var endpoint=endpointInfo(phone);text(card,'.mytel-endpoint-address',endpoint.label);var addressLine=card.querySelector('.mytel-endpoint-address');if(addressLine)addressLine.title=endpoint.label;
             var star=card.querySelector('[data-action=favorite]');if(star){star.setAttribute('aria-pressed',favorite?'true':'false');star.setAttribute('aria-label',(favorite?'Remove ':'Add ')+number+(favorite?' from favorites':' to favorites'));star.title=star.getAttribute('aria-label');star.textContent=favorite?'★':'☆';}
         });
         Array.prototype.forEach.call(root.querySelectorAll('.mytel-area-panel'), function (panel) {
@@ -228,6 +284,7 @@
         });
         ['online', 'busy', 'waiting', 'offline'].forEach(function (key) { text(root, '[data-metric="' + key + '"]', loaded ? formatNumber(totals[key]) : '—'); });
         ['all', 'online', 'busy', 'offline'].forEach(function (key) { text(root, '[data-filter-count="' + key + '"]', loaded ? formatNumber(totals[key]) : '—'); });
+        var unknown=totals.all-totals.online-totals.offline;text(root,'[data-filter-count=unknown]',loaded?formatNumber(unknown):'—');var unknownButton=root.querySelector('[data-filter=unknown]');if(unknownButton)unknownButton.hidden=loaded && unknown===0 && filter!=='unknown';
         text(root, '[data-total]', loaded ? formatNumber(totals.all) : '—');
         text(root, '[data-queue-count]', loaded ? formatNumber(queues.length) : '—');
         text(root,'[data-trunk-count]',loaded?formatNumber(collection(read(current,'iptrunks',null)).length):'—');
@@ -256,13 +313,14 @@
             if (event.target.id === 'mytel-search') { query = event.target.value; update(); }
         });
         root.addEventListener('click', function (event) {
-            var target = findParent(event.target, '[data-action],[data-filter],[data-directory-view],[data-directory-display],a.pbxtooltip', root);
+            var target = findParent(event.target, '[data-action],[data-filter],[data-attention],[data-directory-view],[data-directory-display],a.pbxtooltip', root);
             if (!target) return;
             if (target.matches('a.pbxtooltip')) { event.preventDefault(); return; }
             if(target.hasAttribute('data-directory-view')){preferences.view=target.getAttribute('data-directory-view');savePreferences();update();return;}
             if(target.getAttribute('data-action')==='open-advanced'){openAdvanced();return;}
             if(target.getAttribute('data-action')==='close-advanced'){closeAdvanced();return;}
             if(target.getAttribute('data-action')==='jump-directory'){var field=root.querySelector('#mytel-search');if(field){field.focus();field.select();}return;}
+            if(target.getAttribute('data-attention')==='online' || target.getAttribute('data-attention')==='offline'){filter=target.getAttribute('data-attention');query='';preferences.view='all';preferences.team='all';var field=root.querySelector('#mytel-search');if(field)field.value='';Array.prototype.forEach.call(root.querySelectorAll('[data-filter]'),function(button){button.setAttribute('aria-pressed',button.getAttribute('data-filter')===filter?'true':'false');});update();if(field)field.focus();return;}
             if(target.getAttribute('data-action')==='jump-calls'){var heading=root.querySelector('#mytel-live-title');if(heading){heading.scrollIntoView({block:'start',behavior:'auto'});heading.focus();}return;}
             if(target.hasAttribute('data-directory-display')){preferences.display=target.getAttribute('data-directory-display');savePreferences();update();return;}
             if(target.getAttribute('data-action')==='favorite'){var card=findParent(target,'.ExtensionStyle',root);if(card){var body=card.querySelector('.mytel-extension-number');var extension=body && body.textContent.trim();if(extension && /^[0-9*#]{1,40}$/.test(extension)){var position=preferences.favorites.indexOf(extension);if(position===-1)preferences.favorites.push(extension);else preferences.favorites.splice(position,1);savePreferences();update();}}event.stopPropagation();return;}

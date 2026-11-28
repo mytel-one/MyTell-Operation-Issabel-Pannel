@@ -61,3 +61,28 @@ test('saved directory preferences validate favorites and reject unsupported layo
     assert.deepEqual(ui.sanitizePreferences({favorites:'all',view:'bad',team:'area99',display:'script'}),{favorites:[],view:'all',team:'all',display:'cards'});
     assert.equal(ui.sanitizePreferences({favorites:Array.from({length:2100},(_,index)=>String(index))}).favorites.length,2000);
 });
+
+test('endpoint addresses distinguish contact URI hosts from advertised Via and do not pick an active multi-contact address',()=>{
+    const phone={extension:'201',registered:true,ip:null,ip_source:null,contact_count:2,contact_ips:['192.0.2.10','2001:db8::20'],contacts_known:true,contact_details_known:true,contacts:[{id:'one',address:'192.0.2.10',port:5060,address_source:'contact-uri',via_address:'198.51.100.9',via_port:40100,status:'NonQualified'},{id:'two',address:'2001:db8::20',port:5070,address_source:'contact-uri',status:'Reachable'}]};
+    const info=ui.endpointInfo(phone);
+    assert.deepEqual(info.addresses,['192.0.2.10','2001:db8::20']);
+    assert.equal(info.contacts[0].viaAddress,'198.51.100.9');
+    assert.equal(info.label,'2 contacts · 192.0.2.10, 2001:db8::20');
+    assert.equal(info.addresses.includes('198.51.100.9'),false);
+    assert.equal(ui.matches(phone,'198.51.100.9','all'),true,'Via is searchable but not relabeled as the contact host');
+    assert.equal(ui.matches(phone,'2001:db8::20','online'),true);
+});
+
+test('contact disappearance removes the address caption and unavailable data stays unknown',()=>{
+    assert.equal(ui.endpointInfo({registered:false,ip:null,contacts:[],contact_count:0,contacts_known:true}).label,'No active contact');
+    assert.equal(ui.endpointInfo({registered:true,ip:null,contacts:[],contacts_known:false}).label,'Address not reported');
+    assert.equal(ui.endpointInfo({registered:true,ip:'192.0.2.10',ip_source:'sip-peer'}).label,'SIP peer 192.0.2.10');
+});
+
+test('unproven registration is Unknown and is excluded from both online and offline counts',()=>{
+    const readyStatic={extension:'201',registered:true,registration_known:false,active:[]};
+    assert.equal(ui.registrationState(readyStatic),'unknown');assert.equal(ui.phoneState(readyStatic),'unknown');
+    assert.equal(ui.matches(readyStatic,'','offline'),false);assert.equal(ui.matches(readyStatic,'','online'),false);assert.equal(ui.matches(readyStatic,'','unknown'),true);
+    assert.deepEqual(ui.summarize([readyStatic],[]),{all:1,online:0,offline:0,busy:0,waiting:0});
+    assert.equal(ui.registrationState({registered:true}),'online','older explicit registration remains compatible');
+});

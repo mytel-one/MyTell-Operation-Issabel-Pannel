@@ -1,0 +1,88 @@
+<?php
+// Public TEST-NET addresses only. No network or PBX configuration changes.
+$variant = isset($argv[1]) ? $argv[1] : 'control_panel';
+$file = dirname(__DIR__) . '/' . $variant . '/libs/mytelEndpointContacts.php';
+$checks = $failures = 0;
+function contactCheck($ok, $message) { global $checks,$failures; $checks++; if (!$ok) $failures++; echo ($ok?'PASS ':'FAIL ') . $message . "\n"; }
+if (!is_file($file)) { contactCheck(FALSE, 'contact snapshot normalization is available'); exit(1); }
+require $file;
+$now = 2000000000;
+$first = array('ObjectName'=>'101;@first','Endpoint'=>'101','Uri'=>'sip:101@198.51.100.10:39027;transport=TCP;rinstance=private-marker',
+    'ViaAddr'=>'192.0.2.10','ViaPort'=>'5060','Status'=>'NonQualified','ExpirationTime'=>(string)($now+300),'RoundtripUsec'=>'N/A');
+$contact = mytelNormalizeContact($first, $now);
+contactCheck($contact['address']==='198.51.100.10' && $contact['via_address']==='192.0.2.10', 'NAT routing Contact address stays distinct from the client Via advertised address');
+contactCheck($contact['port']===39027 && $contact['via_port']===5060 && $contact['transport']==='TCP', 'contact and Via ports keep their own provenance');
+contactCheck($contact['reachable']===NULL && $contact['status']==='NonQualified', 'disabled qualification never invents a reachable or unreachable result');
+contactCheck($contact['expires_at']===$now+300 && $contact['permanent']===FALSE, 'dynamic contact expiry is an absolute epoch');
+contactCheck(strpos(json_encode($contact),'private-marker')===FALSE && !isset($contact['uri']), 'raw URI parameters and credentials are not exposed');
+$second=$first;$second['ObjectName']='101;@second';$second['Uri']='sip:101@[2001:db8::20]:5061;transport=TLS';$second['Status']='Reachable';$second['RoundtripUsec']='12500';
+$contact2=mytelNormalizeContact($second,$now);
+contactCheck($contact2['address']==='2001:db8::20' && $contact2['reachable']===TRUE && $contact2['roundtrip_ms']===12.5, 'IPv6 contact and reported qualify RTT are preserved');
+$phone=array('registered'=>FALSE,'ip'=>'203.0.113.99','transport'=>'UDP','device_state'=>'Unavailable');
+mytelApplyContactSnapshot($phone,array($contact,$contact2),TRUE,TRUE,TRUE,'pjsip-contact-uri');
+contactCheck($phone['registered']===TRUE && $phone['contact_count']===2, 'multiple live contact bindings preserve registration independent of device state');
+contactCheck(isset($phone['registration_known']) && $phone['registration_known']===TRUE, 'fresh dynamic contacts are explicit known registration evidence');
+contactCheck($phone['ip']===NULL && $phone['selected_contact_id']===NULL && count($phone['contact_ips'])===2, 'multiple addresses never fabricate a selected physical phone or primary IP');
+contactCheck($phone['transport']===NULL && $phone['reachability']===TRUE, 'mixed transports remain unknown while a reported reachable contact is recognized');
+mytelApplyContactSnapshot($phone,array($contact2),TRUE,TRUE,TRUE,'pjsip-contact-uri');
+contactCheck($phone['ip']==='2001:db8::20' && $phone['transport']==='TLS' && $phone['selected_contact_id']===$contact2['id'], 'removing one contact replaces all primary address metadata');
+$moved=$first;$moved['Uri']='sip:101@198.51.100.30:49152;transport=TCP';$moved['ObjectName']='101;@moved';
+$movedContact=mytelNormalizeContact($moved,$now);
+mytelApplyContactSnapshot($phone,array($movedContact),TRUE,TRUE,TRUE,'pjsip-contact-uri');
+contactCheck($phone['ip']==='198.51.100.30' && $phone['contact_count']===1 && strpos(json_encode($phone),'2001:db8::20')===FALSE, 'IP re-registration removes the old address without requiring a registration boolean change');
+mytelApplyContactSnapshot($phone,array(),TRUE,TRUE,TRUE,'pjsip-contact-uri');
+contactCheck($phone['registered']===FALSE && $phone['ip']===NULL && $phone['transport']===NULL && $phone['contacts']===array() && $phone['contact_ips']===array(), 'unregister emits explicit empty/null fields instead of retaining stale addresses');
+$expired=$first;$expired['ExpirationTime']=(string)($now-1);
+contactCheck(mytelNormalizeContact($expired,$now)===NULL, 'expired dynamic contacts are excluded');
+$permanent=$first;$permanent['ExpirationTime']='0';$permanent['Status']='Unreachable';
+$permanentContact=mytelNormalizeContact($permanent,$now);
+contactCheck($permanentContact['permanent']===TRUE && $permanentContact['expires_at']===NULL && $permanentContact['reachable']===FALSE, 'permanent contacts and reported unreachability are explicit');
+$trunk=array('registered'=>FALSE,'device_state'=>'Unavailable');
+mytelApplyContactSnapshot($trunk,array($permanentContact),TRUE,TRUE,FALSE,'pjsip-contact-uri');
+contactCheck($trunk['registered']===FALSE, 'static trunk contacts never force a trunk online');
+$staticPhone=array('registered'=>FALSE,'device_state'=>'Unavailable');
+mytelApplyContactSnapshot($staticPhone,array($permanentContact),TRUE,TRUE,TRUE,'pjsip-contact-uri');
+contactCheck($staticPhone['registered']===FALSE && $staticPhone['registration_known']===FALSE, 'a permanent phone contact without independent device evidence never asserts dynamic registration');
+$header=$first;$header['Uri']='sip:101@198.51.100.10:39027;transport=TCP;note=mail@params.invalid?Header=user@headers.invalid';
+$headerContact=mytelNormalizeContact($header,$now);
+contactCheck($headerContact['address']==='198.51.100.10' && $headerContact['port']===39027, 'at-signs in URI parameters or headers never replace the destination host');
+$fallback=mytelBasicContactList('101/sip:101@198.51.100.10:39027;transport=TCP,101/sip:101@[2001:db8::20]:5061;transport=TLS,');
+contactCheck(count($fallback)===2, 'EndpointList fallback parses every contact rather than the first URI');
+mytelApplyContactSnapshot($phone,$fallback,TRUE,FALSE,TRUE,'pjsip-endpoint-contact-uri');
+contactCheck($phone['contact_details_known']===FALSE && $phone['contacts'][0]['via_address']===NULL && $phone['contacts'][0]['expires_at']===NULL && $phone['contacts'][0]['status']==='Unknown', 'unsupported detail enumeration clears old expiry, Via and qualify metadata');
+$bad=$first;$bad['Uri']='sip:101@0.0.0.0:0';
+contactCheck(mytelNormalizeContact($bad,$now)===NULL, 'unspecified contact destinations cannot become current addresses');
+$secret=$first;$secret['Uri']='sip:101:private-password@198.51.100.10:5060;token=private-token';
+$safe=mytelNormalizeContact($secret,$now);
+contactCheck($safe['address']==='198.51.100.10' && strpos(json_encode($safe),'private-')===FALSE, 'URI user information and parameters remain private while extracting the destination');
+$host=$first;$host['Uri']='sip:101@phone.example.invalid:5060';
+$hostname=mytelNormalizeContact($host,$now);
+mytelApplyContactSnapshot($phone,array($hostname),TRUE,TRUE,TRUE,'pjsip-contact-uri');
+contactCheck($phone['ip']===NULL && $phone['contacts'][0]['address']==='phone.example.invalid', 'a configured hostname is not misreported as an observed IP address');
+$duplicate=mytelNormalizeContact($first,$now);
+mytelApplyContactSnapshot($phone,array($contact,$duplicate),TRUE,TRUE,TRUE,'pjsip-contact-uri');
+contactCheck($phone['contact_count']===1, 'duplicate contact records are counted once');
+$unqualified=$first;$unqualified['Status']='Unknown';$unqualified['ViaAddr']='';$unqualified['ViaPort']='0';
+$unknown=mytelNormalizeContact($unqualified,$now);
+contactCheck($unknown['reachable']===NULL && $unknown['via_address']===NULL && $unknown['via_port']===NULL, 'missing source metadata remains explicitly unknown');
+contactCheck(function_exists('mytelApplySipPeerSnapshot'), 'SIP dynamic contact registration policy is available');
+if (function_exists('mytelApplySipPeerSnapshot')) {
+    $sip=array('registered'=>FALSE);
+    $peer=array('ObjectName'=>'101','Dynamic'=>'yes','IPaddress'=>'198.51.100.40','IPport'=>'5070','Status'=>'Unmonitored');
+    mytelApplySipPeerSnapshot($sip,$peer);
+    contactCheck($sip['registered']===TRUE && $sip['registration_known']===TRUE && $sip['ip']==='198.51.100.40' && $sip['reachability']===NULL, 'idle dynamic SIP peers with an actual binding stay registered when qualify is disabled');
+    $peer['Status']='UNKNOWN';mytelApplySipPeerSnapshot($sip,$peer);
+    contactCheck($sip['registered']===TRUE && $sip['reachability']===NULL, 'unknown SIP qualification never erases a current dynamic registration');
+    $peer['Status']='UNREACHABLE';mytelApplySipPeerSnapshot($sip,$peer);
+    contactCheck($sip['registered']===TRUE && $sip['reachability']===FALSE, 'SIP binding registration and failed network qualification are separate');
+    $peer['IPaddress']='-none-';$peer['IPport']='0';mytelApplySipPeerSnapshot($sip,$peer);
+    contactCheck($sip['registered']===FALSE && $sip['registration_known']===TRUE && $sip['contacts']===array() && $sip['ip']===NULL, 'expired or unregistered dynamic SIP peers clear their old address and known registration');
+    $peer['IPaddress']='198.51.100.40';$peer['IPport']='0';$peer['Status']='UNKNOWN';mytelApplySipPeerSnapshot($sip,$peer);
+    contactCheck($sip['registered']===FALSE, 'a zero-port dynamic peer address is not registration proof');
+    $peer['IPport']='5060';$peer['Dynamic']='no';$peer['Status']='Unmonitored';mytelApplySipPeerSnapshot($sip,$peer);
+    contactCheck($sip['registered']===FALSE && $sip['registration_known']===FALSE, 'an unmonitored static SIP destination is not inbound registration proof');
+    $peer['Status']='OK (12 ms)';mytelApplySipPeerSnapshot($sip,$peer);
+    contactCheck($sip['registered']===TRUE && $sip['registration_known']===FALSE && $sip['reachability']===TRUE, 'qualified static peer readiness remains distinct from dynamic registration proof');
+}
+echo "$checks checks; $failures failures\n";
+exit($failures?1:0);

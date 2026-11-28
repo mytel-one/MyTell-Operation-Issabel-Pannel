@@ -75,6 +75,36 @@ function mytelReportConnection(controller, state, error) {
     mytelEmit('mytel:connection', {state: state, timestamp: timestamp, error: error || ''});
 }
 
+// A complete snapshot replaces optional endpoint state, including absent fields.
+// Do not keep an old address when a binding disappears or an older collector
+// omits its address fields. The wire response remains plain data for observers.
+function mytelSnapshotRecord(record) {
+    var result = {};
+    Object.keys(record).forEach(function(key) {
+        if (key !== 'changetype') result[key] = record[key];
+    });
+    if (result.objtype === 'phones' || result.objtype === 'iptrunks') {
+        var hasRegistration = [true, false, 0, 1, '0', '1'].indexOf(result.registered) !== -1;
+        result.registration_known = typeof result.registration_known === 'boolean' ?
+            result.registration_known : hasRegistration;
+        if (!hasRegistration) result.registered = false;
+        result.ip = typeof result.ip === 'string' && result.ip !== '' ? result.ip : null;
+        result.ip_source = typeof result.ip_source === 'string' ? result.ip_source : null;
+        result.contacts = Array.isArray(result.contacts) ? result.contacts : [];
+        result.contact_ips = Array.isArray(result.contact_ips) ? result.contact_ips : [];
+        result.contact_count = typeof result.contact_count === 'number' ?
+            result.contact_count : result.contacts.length;
+        result.contacts_known = result.contacts_known === true;
+        result.contact_details_known = result.contact_details_known === true;
+        result.reachability = typeof result.reachability === 'boolean' ? result.reachability : null;
+        result.selected_contact_id = typeof result.selected_contact_id === 'string' ?
+            result.selected_contact_id : null;
+        result.transport = typeof result.transport === 'string' ? result.transport : null;
+    }
+    return result;
+}
+function mytelSnapshotCopy(value) { return JSON.parse(JSON.stringify(value)); }
+
 // Retain unchanged models; transmit only changed or removed channel records.
 function applyCallCollectionChanges(pbxobject, changes) {
     for (var field in changes) {
@@ -89,6 +119,7 @@ function applyCallCollectionChanges(pbxobject, changes) {
             return !replaced[channel];
         });
         delta.upsert.forEach(function(call) {
+            call=mytelSnapshotCopy(call);
             if (field === 'active') {
                 call.localExtension = pbxobject.get('extension');
                 next.push(App.ActiveChannel.create(call));
@@ -227,12 +258,9 @@ $(document).ready(function() {
 		}.property('channel'),
 		
 		setActive: function(active) {
-    //console.log(active);
-    for (var i = 0; i < active.length; i++) {
-        active[i].localExtension = this.get('extension');
-        active[i] = App.ActiveChannel.create(active[i]);
-    }
-    this.set('active', active);
+    var extension=this.get('extension');
+    var next=(active || []).map(function(call){var copy=mytelSnapshotCopy(call);copy.localExtension=extension;return App.ActiveChannel.create(copy);});
+    this.set('active', next);
 },
 
 		// Estado de la extensión o troncal: Up|Ringing|Down
@@ -291,9 +319,7 @@ $(document).ready(function() {
 		}.property('channel'),
 		// Actualizar los canales activos según la lista indicada
 		setActive: function(active) {
-			for (var i = 0; i < active.length; i++)
-				active[i] = App.ActiveChannel.create(active[i]);
-			this.set('active', active);
+			this.set('active',(active || []).map(function(call){return App.ActiveChannel.create(mytelSnapshotCopy(call));}));
 		}
 	});
 	
@@ -908,7 +934,10 @@ $(document).ready(function() {
 			this.iptrunks = App.PBXPanelController.create(var_init['ESTADO_PANELES']['TrunksSIP']);
 			
 			setTimeout(this.pbxStatus.bind(this), 1);
-			$(window).unload(this.pbxStatus_shutdown.bind(this));
+			window.addEventListener('pagehide', this.pbxStatus_shutdown.bind(this));
+            window.addEventListener('pageshow', function(event) {
+                if (event.persisted) location.reload();
+            });
 			
 			// Esta variable puede usarse para localizar el resto de objetos en debug
 			debug_root = this;
@@ -973,13 +1002,15 @@ $(document).ready(function() {
             var previous = this.snapshotIndex || Object.create(null);
             var next = Object.create(null);
             var changes = [];
-            response.pbxchanges.forEach(function(obj) {
+            response.pbxchanges.forEach(function(record) {
+                var obj=mytelSnapshotRecord(record);
                 var key = obj.objtype === 'phones' || obj.objtype === 'iptrunks' ? obj.channel :
                     (obj.objtype === 'dahdi' ? obj.span : obj.extension);
                 var id = obj.objtype + ':' + key;
                 var signature = JSON.stringify(obj);
                 next[id] = {signature: signature, objtype: obj.objtype, key: key};
                 if (!previous[id] || previous[id].signature !== signature) {
+                    obj=mytelSnapshotCopy(obj);
                     obj.changetype = previous[id] ? 'update' : 'create';
                     changes.push(obj);
                 }
@@ -1510,7 +1541,8 @@ function selectExtension(element, titleData) {
     if (hasPbxActiveClass) {
         var containerExtension = document.getElementById(idContainer);
         if (containerExtension) {
-            containerExtension.style.border = "2px solid #003bec";
+            containerExtension.style.border = "";
+            if (containerExtension.setAttribute) containerExtension.setAttribute("aria-pressed", "true");
             selectedContainer = containerExtension;
         }
     }

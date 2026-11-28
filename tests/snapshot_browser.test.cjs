@@ -44,6 +44,8 @@ function harness(variant) {
       return request;
     }}
   });
+  const helperStart=source.indexOf('function mytelSnapshotRecord');
+  if(helperStart>=0)vm.runInContext(source.slice(helperStart,source.indexOf('// Retain unchanged models',helperStart)),context);
   const controller = vm.runInContext('({' + source.slice(start, end) + '})', context);
   Object.assign(controller, {
     stopping: false,
