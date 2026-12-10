@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="control_panel/images/mytel.svg" alt="MyTel.one" width="280">
+<img src="docs/images/mytel-logo.png" alt="MyTel.one" width="316">
 
 # MyTel Operation Panel for Issabel
 
