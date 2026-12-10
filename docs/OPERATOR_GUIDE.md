@@ -2,6 +2,8 @@
 
 The default interface is English with a white MyTel theme. Sign in using your existing Issabel account and open **PBX → MyTel Operation**.
 
+A [Persian translation](OPERATOR_GUIDE.fa.md) of this guide is available.
+
 ## Live information
 
 The dashboard requests complete PBX snapshots, with one request in flight at a time. Successful snapshots replace the current state; ended calls and removed objects disappear. During a connection failure the last successful information stays visible with a stale-data warning. Call controls must not be used as evidence that a disconnected call is still active.

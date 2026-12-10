@@ -12,6 +12,8 @@
 
 ![for Issabel 5](https://img.shields.io/badge/for-Issabel%205-1F6FEB?style=flat-square) ![PHP 7.4 or newer](https://img.shields.io/badge/PHP-%3E%3D%207.4-777BB4?style=flat-square) ![English and Persian](https://img.shields.io/badge/languages-English%20%2B%20Persian-8B949E?style=flat-square)
 
+[![Operator guide](https://img.shields.io/badge/guide-English-1F6FEB?style=flat-square)](docs/OPERATOR_GUIDE.md) [![راهنمای اپراتور](https://img.shields.io/badge/guide-Persian-8B949E?style=flat-square)](docs/OPERATOR_GUIDE.fa.md) [![FOP2 comparison](https://img.shields.io/badge/compare-with%20FOP2-777BB4?style=flat-square)](docs/FOP2-COMPARISON.md) [![Changelog](https://img.shields.io/badge/changelog-releases-3DA639?style=flat-square)](CHANGELOG.md) [![Report an issue](https://img.shields.io/badge/issues-welcome-DA3633?style=flat-square)](https://github.com/mytel-one/MyTell-Operation-Issabel-Pannel/issues)
+
 🌐 **[English](#english)  ·  [فارسی](#fa)**
 
 </div>
@@ -21,7 +23,7 @@
 <a name="english"></a>
 <h2 align="center">🌐 English</h2>
 
-**On this page:** [What is this?](#en-intro) · [Features](#en-features) · [What's new](#en-new) · [Requirements](#en-requirements) · [Install](#en-install) · [Installer options](#en-installer) · [What the installer does](#en-how) · [Using the workspace](#en-usage) · [Security](#en-security) · [Testing](#en-testing) · [Upgrade and rollback](#en-upgrade) · [Repository structure](#en-structure) · [FOP2 and upstream](#en-upstream) · [Support](#en-support) · [License](#en-license)
+**On this page:** [What is this?](#en-intro) · [Features](#en-features) · [What's new](#en-new) · [Requirements](#en-requirements) · [Install](#en-install) · [Installer options](#en-installer) · [What the installer does](#en-how) · [Using the workspace](#en-usage) · [Security](#en-security) · [Testing](#en-testing) · [Upgrade and rollback](#en-upgrade) · [FAQ](#en-faq) · [Repository structure](#en-structure) · [FOP2 and upstream](#en-upstream) · [Support](#en-support) · [License](#en-license)
 
 <a name="en-intro"></a>
 ## 📖 What is this?
@@ -32,9 +34,32 @@ Nothing is open by default. Each action is granted per group through Issabel per
 
 The panel installs as an Issabel module with one command, leaves extensions, queues and dialplan untouched, and ships with an English (LTR) interface by default plus a Persian (RTL) variant.
 
-![English operator workspace with synthetic demonstration data](docs/images/operator-workspace-demo.jpg)
+![English operator workspace with synthetic demonstration data](docs/images/workspace-en.jpg)
 
 *The preview shows synthetic test data. Live information comes from your own PBX.*
+
+<details>
+<summary>📷 Take a closer look</summary>
+
+<p align="center"><img src="docs/images/tour-en-overview.jpg" alt="Operator overview: your extension, section shortcuts and four live counters" width="900"></p>
+
+<p align="center"><strong>Operator overview.</strong> Your own extension, shortcuts to each section and four live counters.</p>
+
+<p align="center"><img src="docs/images/tour-en-live.jpg" alt="Live calls table with status and direction filters" width="900"></p>
+
+<p align="center"><strong>Live calls.</strong> Every conversation in progress and every ringing call, with status and direction filters.</p>
+
+<p align="center"><img src="docs/images/tour-en-directory.jpg" alt="Extensions directory grouped by team" width="640"></p>
+
+<p align="center"><strong>Extensions.</strong> Registration and current activity per extension, grouped by team, with favorites and a grid or list view.</p>
+
+<p align="center"><img src="docs/images/tour-en-queues.jpg" alt="Call queue counters and live agent controls" width="420"></p>
+
+<p align="center"><strong>Call queues and agents.</strong> Waiting callers with timers, agent states, and pause or sign-out controls where permitted.</p>
+
+*The close-ups show the same synthetic test data as the preview above.*
+
+</details>
 
 <a name="en-features"></a>
 ## ✨ Features
@@ -49,7 +74,7 @@ The panel installs as an Issabel module with one command, leaves extensions, que
 - 🧰 **Operator tools:** one menu for the installed tools the signed-in user may open: address book, conference rooms, call records (CDR), voicemail, call recordings and, where FOP2 is installed, its console and manager.
 - ⭐ **Personal workspace:** favorites, team filters and display preferences are kept for your operator account in your browser.
 - 🔐 **Permission-aware:** eight action privileges, granted independently in Issabel Group Permissions and enforced on the server.
-- 🌐 **Bilingual interface:** English (LTR) by default and a Persian (RTL) variant, with a layout that reflows on narrow screens.
+- 🌐 **Bilingual interface:** English (LTR) by default and a Persian (RTL) variant, with a layout that reflows on narrow screens. In 2.2.0 the Persian variant translates the page shell, the overview tiles, the directory and the queue cards. The live-call table, call details and agent controls still show English labels, and some panels mix both languages.
 - 📡 **Honest live data:** the last good snapshot stays on screen during a connection failure, marked as stale. Fields the PBX did not report are labeled, never guessed.
 
 <a name="en-new"></a>
@@ -149,7 +174,7 @@ The environment variables `MYTEL_REF` and `MYTEL_REPO` select the release and ov
 - **Operator tools** lists the installed tools you are allowed to open.
 - To review control requests on the server, run `journalctl -t mytel-operation`.
 
-The [operator guide](docs/OPERATOR_GUIDE.md) explains live-call semantics, queue counters and every call control in detail.
+The [operator guide](docs/OPERATOR_GUIDE.md) explains live-call semantics, queue counters and every call control in detail. A [Persian translation](docs/OPERATOR_GUIDE.fa.md) is available too.
 
 <a name="en-security"></a>
 ## 🔐 Security
@@ -203,13 +228,24 @@ Automated regressions and target checks document the behavior that was actually 
 - For a manual rollback, use a maintenance window, close panel tabs and follow `README-restore.txt` inside the backup directory.
 - Restoring an older ACL or menu database also reverts unrelated changes made after that backup. Use the backup from the immediately preceding installation.
 
+<a name="en-faq"></a>
+## ❓ FAQ
+
+- **Does the installer restart Asterisk?** No. It never restarts Asterisk and changes no SIP or dialplan configuration. Running calls are not touched.
+- **An operator sees the panel but cannot act.** Module access alone is read-only. In **System → Users → Group Permissions**, select the action privileges that group needs. Non-administrator groups that already had module access under 2.0.x need explicit grants after an upgrade.
+- **A button stays disabled or a control does nothing.** Each action needs its own privilege, the panel acts only on a channel or queue membership whose identity is still current, and queue controls wait for a fresh PBX snapshot. Refresh the state and select the current row.
+- **Queue counters do not match today's numbers.** Answered and abandoned counts run since the last PBX queue-statistics reset, not since midnight. A panel refresh does not reset them.
+- **Does the panel create extensions, queues or trunks?** No. Configure them in Issabel first; the panel only shows and controls what already exists.
+- **Is FOP2 included?** No. FOP2 is not bundled or redistributed. Where it is installed, authorized users can open its console and manager from **Operator tools**, under FOP2's own login, permissions and license.
+- **Which versions are supported?** Acceptance was recorded on Issabel 5 with Rocky Linux 8.10, PHP 7.4.33 and Asterisk 20.12.0. Other versions need their own acceptance check.
+
 <a name="en-structure"></a>
 ## 🗂️ Repository structure
 
 ```text
 control_panel/       Persian (RTL) module package
 control_panel_en/    English (LTR) module package, installed by default
-docs/                Operator guide, FOP2 comparison, release verification reports
+docs/                Operator guides (English, Persian), FOP2 comparison, release verification reports
 tests/               PHP, Node and Python suites plus synthetic UI fixtures
 install.sh           Installer with preflight, backup and rollback
 control.xml          Issabel menu entry and action privileges
@@ -239,7 +275,7 @@ Released under [GPL-2.0](LICENSE), without warranty. The bundled open fonts, Vaz
 
 <div dir="rtl">
 
-**در این صفحه:** [معرفی](#fa-intro) · [امکانات](#fa-features) · [تازه‌های نسخه](#fa-new) · [پیش‌نیازها](#fa-requirements) · [نصب](#fa-install) · [گزینه‌های نصب‌کننده](#fa-installer) · [کار نصب‌کننده](#fa-how) · [کار با پنل](#fa-usage) · [امنیت](#fa-security) · [آزمون و تأیید](#fa-testing) · [ارتقا و بازگردانی](#fa-upgrade) · [ساختار ریپو](#fa-structure) · [رابطه با FOP2 و پروژهٔ بالادستی](#fa-upstream) · [پشتیبانی](#fa-support) · [مجوز](#fa-license)
+**در این صفحه:** [معرفی](#fa-intro) · [امکانات](#fa-features) · [تازه‌های نسخه](#fa-new) · [پیش‌نیازها](#fa-requirements) · [نصب](#fa-install) · [گزینه‌های نصب‌کننده](#fa-installer) · [کار نصب‌کننده](#fa-how) · [کار با پنل](#fa-usage) · [امنیت](#fa-security) · [آزمون و تأیید](#fa-testing) · [ارتقا و بازگردانی](#fa-upgrade) · [پرسش‌های پرتکرار](#fa-faq) · [ساختار ریپو](#fa-structure) · [رابطه با FOP2 و پروژهٔ بالادستی](#fa-upstream) · [پشتیبانی](#fa-support) · [مجوز](#fa-license)
 
 <a name="fa-intro"></a>
 ## 📖 معرفی
@@ -251,10 +287,29 @@ Released under [GPL-2.0](LICENSE), without warranty. The bundled open fonts, Vaz
 پنل با یک دستور به‌عنوان ماژول ایزابل نصب می‌شود، به داخلی‌ها، صف‌ها و دیال‌پلن دست نمی‌زند و در دو زبان عرضه می‌شود: انگلیسی (چپ‌به‌راست) که پیش‌فرض است و فارسی (راست‌به‌چپ).
 
 <p align="center">
-<img src="docs/images/operator-workspace-demo-fa.jpg" alt="فضای کار اپراتور فارسی با دادهٔ آزمایشی ساختگی">
+<img src="docs/images/workspace-fa.jpg" alt="فضای کار اپراتور فارسی با دادهٔ آزمایشی ساختگی">
 </p>
 
 *پیش‌نمایش با دادهٔ آزمایشی ساختگی تهیه شده است. اطلاعات زنده از مرکز تلفن خودتان می‌آید.*
+
+<details>
+<summary>📷 نگاهی از نزدیک</summary>
+
+<p align="center"><img src="docs/images/tour-fa-overview.jpg" alt="نمای کلی اپراتور: انتخاب داخلی، میان‌بر بخش‌ها و چهار شمارندهٔ زنده" width="900"></p>
+
+<p align="center"><strong>نمای کلی اپراتور.</strong> انتخاب داخلی خودتان، میان‌بر هر بخش و چهار شمارندهٔ زنده.</p>
+
+<p align="center"><img src="docs/images/tour-fa-directory.jpg" alt="فهرست داخلی‌ها به تفکیک تیم" width="640"></p>
+
+<p align="center"><strong>داخلی‌ها.</strong> وضعیت ثبت‌نام و فعالیت جاری هر داخلی، گروه‌بندی‌شده بر اساس تیم، با علاقه‌مندی‌ها و نمای جدولی یا فهرستی.</p>
+
+<p align="center"><img src="docs/images/tour-fa-queues.jpg" alt="شمارنده‌های صف و کنترل‌های کارشناس" width="420"></p>
+
+<p align="center"><strong>صف‌ها و کارشناس‌ها.</strong> تماس‌های منتظر با زمان انتظار، وضعیت هر کارشناس و دکمه‌های توقف یا خروج در صورت داشتن مجوز.</p>
+
+*این نزدیک‌نماها هم با همان دادهٔ آزمایشی ساختگی تهیه شده‌اند. برچسب‌های انگلیسی که در تصویر می‌بینید همان‌هایی هستند که در رابط فارسی نسخهٔ 2.2.0 روی صفحه دیده می‌شوند.*
+
+</details>
 
 <a name="fa-features"></a>
 ## ✨ امکانات
@@ -269,7 +324,7 @@ Released under [GPL-2.0](LICENSE), without warranty. The bundled open fonts, Vaz
 - 🧰 **ابزارهای اپراتور:** یک منو از ابزارهای نصب‌شده‌ای که کاربر واردشده اجازهٔ بازکردنشان را دارد: دفترچهٔ تلفن، اتاق‌های کنفرانس، گزارش تماس‌ها، صندوق صوتی، ضبط تماس‌ها و در صورت نصب FOP2، کنسول و مدیریت آن.
 - ⭐ **فضای شخصی:** علاقه‌مندی‌ها، فیلتر تیم و ترجیح‌های نمایش برای حساب اپراتور، در مرورگر خودش نگه داشته می‌شود.
 - 🔐 **مجوزدهی دقیق:** هشت مجوز کنش که هرکدام جداگانه در مجوزهای گروهی ایزابل داده می‌شود و روی سرور بررسی می‌شود.
-- 🌐 **دوزبانه:** رابط انگلیسی چپ‌به‌راست به‌عنوان پیش‌فرض و نسخهٔ فارسی راست‌به‌چپ؛ چیدمان در صفحه‌های باریک هم مرتب می‌ماند.
+- 🌐 **دوزبانه:** رابط انگلیسی چپ‌به‌راست به‌عنوان پیش‌فرض و نسخهٔ فارسی راست‌به‌چپ؛ چیدمان در صفحه‌های باریک هم مرتب می‌ماند. در نسخهٔ 2.2.0 بخش فارسی، پوستهٔ صفحه، کاشی‌های نمای کلی، فهرست داخلی‌ها و کارت صف‌ها را ترجمه می‌کند. جدول تماس‌های زنده، جزئیات تماس و کنترل‌های کارشناس هنوز برچسب انگلیسی دارند و برخی پنل‌ها هر دو زبان را با هم نشان می‌دهند.
 - 📡 **دادهٔ صادق:** آخرین اطلاعات سالم در زمان قطعی ارتباط روی صفحه می‌ماند و کهنه‌بودنش مشخص است. هر چیزی که مرکز تلفن گزارش نکرده باشد «گزارش‌نشده» علامت می‌خورد و حدس زده نمی‌شود.
 
 <a name="fa-new"></a>
@@ -392,7 +447,7 @@ journalctl -t mytel-operation
 
 </div>
 
-[راهنمای کامل اپراتور](docs/OPERATOR_GUIDE.md) (به انگلیسی) معنای دادهٔ تماس‌های زنده، شمارنده‌های صف و همهٔ کنترل‌های تماس را با جزئیات توضیح می‌دهد.
+[راهنمای کامل اپراتور به فارسی](docs/OPERATOR_GUIDE.fa.md) معنای دادهٔ تماس‌های زنده، شمارنده‌های صف و همهٔ کنترل‌های تماس را با جزئیات توضیح می‌دهد. [نسخهٔ انگلیسی همین راهنما](docs/OPERATOR_GUIDE.md) هم در دسترس است.
 
 <a name="fa-security"></a>
 ## 🔐 امنیت
@@ -449,6 +504,17 @@ bash -n install.sh
 - برای بازگردانی دستی، یک بازهٔ نگهداری انتخاب کنید، تب‌های پنل را ببندید و راهنمای `README-restore.txt` را در پوشهٔ پشتیبان دنبال کنید.
 - بازگردانی دیتابیس ACL یا منوی قدیمی، تغییرهای نامرتبطی را که بعد از آن پشتیبان انجام شده هم برمی‌گرداند. از پشتیبان همان نصب قبلی استفاده کنید.
 
+<a name="fa-faq"></a>
+## ❓ پرسش‌های پرتکرار
+
+- **نصب‌کننده آستریک را از نو راه می‌اندازد؟** نه. آستریک هیچ‌وقت از نو راه‌اندازی نمی‌شود و هیچ تنظیمی در SIP یا دیال‌پلن عوض نمی‌شود. تماس‌های در جریان دست‌نخورده می‌مانند.
+- **اپراتور پنل را می‌بیند اما نمی‌تواند کاری انجام دهد.** دسترسی به ماژول به‌تنهایی یعنی فقط تماشا. در مسیر System → Users → Group Permissions مجوز کنش‌های لازم برای آن گروه را انتخاب کنید. گروه‌های غیرمدیریتی که از نسخهٔ 2.0.x به ماژول دسترسی داشتند، بعد از ارتقا باید مجوزها را صریح بگیرند.
+- **دکمه‌ای غیرفعال مانده یا کنترلی کار نمی‌کند.** هر کنش مجوز خودش را می‌خواهد، پنل فقط روی کانال یا عضویت صفی اجرا می‌شود که هویتش هنوز معتبر است و کنترل‌های صف وضعیت تازه‌ای می‌خواهند که همین حالا از مرکز تلفن گرفته شده باشد. وضعیت را تازه کنید و ردیف فعلی را انتخاب کنید.
+- **شمارنده‌های صف با آمار امروز هم‌خوان نیست.** شمار تماس‌های پاسخ‌شده و بی‌پاسخ از آخرین بازنشانی آمار صف در مرکز تلفن حساب می‌شود و نه از نیمه‌شب. تازه‌کردن صفحه آن‌ها را صفر نمی‌کند.
+- **پنل داخلی، صف یا ترانک می‌سازد؟** نه. اول آن‌ها را در ایزابل تعریف کنید؛ پنل فقط آنچه هست را نشان می‌دهد و کنترل می‌کند.
+- **کنسول FOP2 هم همراه این ریپو هست؟** نه. FOP2 همراه این ریپو توزیع نمی‌شود. اگر روی ایزابل نصب باشد، کاربران مجاز می‌توانند کنسول و مدیریت آن را از Operator tools باز کنند؛ با ورود، مجوز و لایسنس خودِ FOP2.
+- **کدام نسخه‌ها پشتیبانی می‌شوند؟** پذیرش روی ایزابل ۵ با Rocky Linux 8.10، PHP 7.4.33 و Asterisk 20.12.0 ثبت شده است. نسخه‌های دیگر آزمون پذیرش خودشان را می‌خواهند.
+
 <a name="fa-structure"></a>
 ## 🗂️ ساختار ریپو
 
@@ -457,7 +523,7 @@ bash -n install.sh
 ```text
 control_panel/       بستهٔ ماژول فارسی (راست‌به‌چپ)
 control_panel_en/    بستهٔ ماژول انگلیسی (چپ‌به‌راست)؛ پیش‌فرض نصب
-docs/                راهنمای اپراتور، مقایسه با FOP2 و گزارش‌های تأیید انتشارها
+docs/                راهنمای اپراتور به فارسی و انگلیسی، مقایسه با FOP2 و گزارش‌های تأیید انتشارها
 tests/               آزمون‌های PHP و Node و Python و پیش‌نمایش‌های ساختگی رابط
 install.sh           نصب‌کننده با بررسی پیش‌نیاز، پشتیبان‌گیری و بازگردانی
 control.xml          تعریف منوی ایزابل و مجوزهای کنش
